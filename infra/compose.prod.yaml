@@ -10,6 +10,7 @@ services:
       - --cookie-secure=true
       - --cookie-samesite=lax
       - --reverse-proxy=true
+      - --trusted-proxy-ip=${OAUTH2_PROXY_TRUSTED_PROXY_IP:-172.18.0.0/16}
       - --set-xauthrequest=true
       - --skip-provider-button=false
       - --authenticated-emails-file=/etc/oauth2-proxy/authenticated-emails.txt

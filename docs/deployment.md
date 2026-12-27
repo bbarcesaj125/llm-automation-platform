@@ -107,6 +107,7 @@ DOMAIN=automation.youssef.here
 OAUTH2_PROXY_CLIENT_ID=...
 OAUTH2_PROXY_CLIENT_SECRET=...
 OAUTH2_PROXY_COOKIE_SECRET=<output of openssl rand -base64 24 | tr -d '\n'>
+OAUTH2_PROXY_TRUSTED_PROXY_IP=<Compose automation network subnet, e.g. 172.18.0.0/16>
 
 POSTGRES_USER=automation
 POSTGRES_PASSWORD=<strong random password>

@@ -16,10 +16,7 @@ import (
 	"github.com/bbarcesaj125/llm-automation-platform/services/workflow-service/internal/service"
 )
 
-const (
-	maxRequestBodyBytes = 1 << 20
-	maxStepIDLength     = 128
-)
+const maxRequestBodyBytes = 1 << 20
 
 type Handler struct {
 	service *service.Service
@@ -159,16 +156,8 @@ func (h *Handler) transitionStatus(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) requireCorrelation(w http.ResponseWriter, r *http.Request, operation string, requireRunID bool) (httpserver.Correlation, bool) {
 	correlation := httpserver.CorrelationFromContext(r.Context())
-	if correlation.StepID == "" {
-		h.writeError(w, r, operation, http.StatusBadRequest, "missing_correlation_header", "X-Step-ID header is required", false)
-		return httpserver.Correlation{}, false
-	}
-	if len(correlation.StepID) > maxStepIDLength {
-		h.writeError(w, r, operation, http.StatusBadRequest, "invalid_correlation_header", "X-Step-ID must be at most 128 characters", false)
-		return httpserver.Correlation{}, false
-	}
-	if requireRunID && correlation.RunID == "" {
-		h.writeError(w, r, operation, http.StatusBadRequest, "missing_correlation_header", "X-Run-ID header is required", false)
+	if validationErr := httpserver.ValidateCorrelation(correlation, requireRunID); validationErr != nil {
+		h.writeError(w, r, operation, http.StatusBadRequest, validationErr.Code, validationErr.Message, false)
 		return httpserver.Correlation{}, false
 	}
 	return correlation, true

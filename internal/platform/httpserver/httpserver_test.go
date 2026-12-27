@@ -49,6 +49,21 @@ func TestNewHandlerReadyFailure(t *testing.T) {
 	}
 }
 
+func TestValidateCorrelation(t *testing.T) {
+	if got := ValidateCorrelation(Correlation{StepID: "step-1"}, false); got != nil {
+		t.Fatalf("unexpected error: %+v", got)
+	}
+	if got := ValidateCorrelation(Correlation{StepID: "step-1"}, true); got == nil || got.Code != "missing_correlation_header" {
+		t.Fatalf("missing run header = %+v", got)
+	}
+	if got := ValidateCorrelation(Correlation{RunID: "run-1", StepID: "step-1"}, true); got == nil || got.Code != "invalid_correlation_header" {
+		t.Fatalf("invalid run header = %+v", got)
+	}
+	if got := ValidateCorrelation(Correlation{RunID: "01937b9e-7a2b-7c3d-8e4f-5a6b7c8d9e0f", StepID: "step-1"}, true); got != nil {
+		t.Fatalf("unexpected error: %+v", got)
+	}
+}
+
 func TestCorrelationMiddleware(t *testing.T) {
 	var got Correlation
 	handler := CorrelationMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

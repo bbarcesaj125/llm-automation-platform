@@ -1,0 +1,49 @@
+openapi: 3.1.0
+info:
+  title: newsletter-service API
+  version: 0.1.0
+  description: Deterministic newsletter rendering and validation.
+servers:
+  - url: http://newsletter-service:8083
+security: []
+paths:
+  /healthz:
+    get:
+      operationId: getNewsletterHealth
+      summary: Liveness check
+      responses:
+        '200':
+          description: Service is alive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /readyz:
+    get:
+      operationId: getNewsletterReadiness
+      summary: Readiness check
+      responses:
+        '200':
+          description: Service is ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          description: Service is not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+components:
+  schemas:
+    Health:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          examples:
+            - ok
+            - unavailable

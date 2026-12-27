@@ -1,0 +1,49 @@
+openapi: 3.1.0
+info:
+  title: fetch-service API
+  version: 0.1.0
+  description: Acquisition and normalization of external content.
+servers:
+  - url: http://fetch-service:8081
+security: []
+paths:
+  /healthz:
+    get:
+      operationId: getFetchHealth
+      summary: Liveness check
+      responses:
+        '200':
+          description: Service is alive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /readyz:
+    get:
+      operationId: getFetchReadiness
+      summary: Readiness check
+      responses:
+        '200':
+          description: Service is ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          description: Service is not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+components:
+  schemas:
+    Health:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          examples:
+            - ok
+            - unavailable

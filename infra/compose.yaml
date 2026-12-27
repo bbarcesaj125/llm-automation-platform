@@ -1,0 +1,132 @@
+name: llm-automation-platform
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-automation}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-automation}
+      POSTGRES_DB: ${POSTGRES_DB:-automation}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      - automation
+
+  workflow-service:
+    build:
+      context: ..
+      dockerfile: services/workflow-service/Dockerfile
+    environment:
+      HTTP_ADDR: ":8080"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: postgres://${POSTGRES_USER:-automation}:${POSTGRES_PASSWORD:-automation}@postgres:5432/${POSTGRES_DB:-automation}?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+    networks:
+      - automation
+
+  fetch-service:
+    build:
+      context: ..
+      dockerfile: services/fetch-service/Dockerfile
+    environment:
+      HTTP_ADDR: ":8081"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/healthz >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+    networks:
+      - automation
+
+  llm-service:
+    build:
+      context: ..
+      dockerfile: services/llm-service/Dockerfile
+    environment:
+      HTTP_ADDR: ":8082"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PROMPTS_DIR: /app/prompts
+    volumes:
+      - ../prompts:/app/prompts:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8082/healthz >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+    networks:
+      - automation
+
+  newsletter-service:
+    build:
+      context: ..
+      dockerfile: services/newsletter-service/Dockerfile
+    environment:
+      HTTP_ADDR: ":8083"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8083/healthz >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+    networks:
+      - automation
+
+  node-red:
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile.node-red
+    environment:
+      NODE_RED_CREDENTIAL_SECRET: ${NODE_RED_CREDENTIAL_SECRET:-}
+      WORKFLOW_SERVICE_URL: http://workflow-service:8080
+      FETCH_SERVICE_URL: http://fetch-service:8081
+      LLM_SERVICE_URL: http://llm-service:8082
+      NEWSLETTER_SERVICE_URL: http://newsletter-service:8083
+    ports:
+      - "127.0.0.1:${NODE_RED_PORT:-1880}:1880"
+    depends_on:
+      workflow-service:
+        condition: service_healthy
+      fetch-service:
+        condition: service_healthy
+      llm-service:
+        condition: service_healthy
+      newsletter-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:1880/').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - automation
+
+volumes:
+  postgres-data:
+
+networks:
+  automation:
+    driver: bridge

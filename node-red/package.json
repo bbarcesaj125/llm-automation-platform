@@ -1,0 +1,7 @@
+{
+  "name": "automation-node-red",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Node-RED workflows for the automation platform",
+  "dependencies": {}
+}

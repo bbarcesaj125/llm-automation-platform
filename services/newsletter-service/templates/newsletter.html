@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{{.Title}}</title>
+</head>
+<body>
+  <h1>{{.Title}}</h1>
+  {{range .Sections}}
+  <section>
+    <h2>{{.Title}}</h2>
+    <p>{{.Summary}}</p>
+    {{if .URL}}<p><a href="{{.URL}}">Read more</a></p>{{end}}
+  </section>
+  {{end}}
+</body>
+</html>

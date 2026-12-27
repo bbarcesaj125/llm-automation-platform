@@ -1,0 +1,19 @@
+[
+  {
+    "id": "tab-newsletter",
+    "type": "tab",
+    "label": "Newsletter",
+    "disabled": false,
+    "info": "Reference newsletter workflow tab. Workflow implementation follows the platform scaffold."
+  },
+  {
+    "id": "comment-scaffold",
+    "type": "comment",
+    "z": "tab-newsletter",
+    "name": "Scaffold placeholder",
+    "info": "Reference workflow nodes will be added during implementation. Use service URLs from environment variables and never store credentials in flows.",
+    "x": 220,
+    "y": 100,
+    "wires": []
+  }
+]

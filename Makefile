@@ -1,8 +1,9 @@
 SHELL := /bin/sh
 COMPOSE ?= docker compose -f infra/compose.yaml
+PROD_COMPOSE ?= docker compose -f infra/compose.yaml -f infra/compose.prod.yaml
 GO ?= go
 
-.PHONY: up down logs test test-race check build fmt fmt-check vet validate-contracts compose-config
+.PHONY: up down logs prod-up prod-down prod-logs test test-race check build fmt fmt-check vet validate-contracts compose-config
 
 up:
 	$(COMPOSE) up -d --build
@@ -12,6 +13,15 @@ down:
 
 logs:
 	$(COMPOSE) logs -f
+
+prod-up:
+	$(PROD_COMPOSE) up -d --build
+
+prod-down:
+	$(PROD_COMPOSE) down
+
+prod-logs:
+	$(PROD_COMPOSE) logs -f
 
 test:
 	$(GO) test ./...

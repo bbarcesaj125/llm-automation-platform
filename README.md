@@ -58,6 +58,7 @@ See `AGENTS.md` for the repository layout and documentation map. Key docs:
 - `docs/api-conventions.md` - HTTP, IDs, correlation headers, errors, timeouts
 - `docs/engineering-principles.md` - smallest sound change, idiomatic Go, dev workflow
 - `docs/decisions/` - accepted ADRs
+- `docs/deployment.md` - VPS deployment with Caddy and Google SSO
 - `docs/reference-workload.md` - newsletter reference flow and acceptance criteria
 
 ## Deployment notes

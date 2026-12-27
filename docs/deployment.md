@@ -1,0 +1,174 @@
+# Deployment
+
+## Production topology
+
+```text
+Internet
+   |
+   v
+Caddy container (:80/:443, automatic HTTPS)
+   |-- /oauth2/* ----------> oauth2-proxy -> Google OAuth
+   |
+   |-- forward_auth check -> oauth2-proxy
+   |
+   +-- authenticated -------> node-red:1880 (internal network)
+                              |
+                              +--> Go services + PostgreSQL (internal network)
+```
+
+Only Caddy publishes host ports. Node-RED remains bound to `127.0.0.1:1880`
+locally, and internal services/database stay on the Compose network.
+
+## Prerequisites
+
+- Debian 13 VPS reachable via `ssh debianus`
+- Domain DNS record:
+  - `A` record for `automation.youssef.here` pointing to the VPS IPv4
+  - optional `AAAA` record if IPv6 is configured
+- Google account and Google Cloud project
+
+Check DNS from your workstation:
+
+```sh
+dig +short automation.youssef.here
+```
+
+## Google OAuth setup
+
+In Google Cloud Console:
+
+1. Create or select a project.
+2. Configure the OAuth consent screen for an external app and add your Google
+   account as a test user, or publish the app when ready for long-lived access.
+3. Create credentials -> OAuth client ID -> Web application.
+4. Add this Authorized redirect URI:
+   ```text
+   https://automation.youssef.here/oauth2/callback
+   ```
+5. Save the client ID and client secret for `infra/.env`.
+
+## VPS setup
+
+Run these commands on the VPS through `ssh debianus` as needed:
+
+### Install Docker
+
+```sh
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl gnupg
+sudo install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/debian/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+sudo chmod a+r /etc/apt/keyrings/docker.gpg
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo usermod -aG docker "$USER"
+```
+
+Log out and back in after `usermod` so the Docker group applies.
+
+### Clone the repository
+
+```sh
+sudo mkdir -p /opt/llm-automation-platform
+sudo chown "$USER":"$USER" /opt/llm-automation-platform
+git clone https://github.com/bbarcesaj125/llm-automation-platform.git /opt/llm-automation-platform
+cd /opt/llm-automation-platform
+```
+
+### Configure secrets
+
+```sh
+cp infra/env.example infra/.env
+chmod 600 infra/.env
+openssl rand -base64 32
+```
+
+Edit `infra/.env` and set production values:
+
+```env
+DOMAIN=automation.youssef.here
+OAUTH2_PROXY_CLIENT_ID=...
+OAUTH2_PROXY_CLIENT_SECRET=...
+OAUTH2_PROXY_COOKIE_SECRET=<output of openssl rand -base64 32>
+
+POSTGRES_USER=automation
+POSTGRES_PASSWORD=<strong random password>
+POSTGRES_DB=automation
+
+OPENROUTER_API_KEY=<OpenRouter key>
+LLM_MODEL=~deepseek/deepseek-flash-latest
+FEED_URLS=<comma-separated feeds>
+```
+
+Create the allowed SSO email list:
+
+```sh
+cp infra/oauth2-proxy/authenticated-emails.txt.example infra/oauth2-proxy/authenticated-emails.txt
+chmod 600 infra/oauth2-proxy/authenticated-emails.txt
+```
+
+Put your Google account email(s) in
+`infra/oauth2-proxy/authenticated-emails.txt`, one per line. Only these
+accounts are allowed through `oauth2-proxy`.
+
+### Firewall
+
+Allow SSH and HTTP/HTTPS, and do not expose PostgreSQL or internal service
+ports:
+
+```sh
+sudo ufw allow OpenSSH
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+sudo ufw status
+```
+
+If `ufw` is not active, configure the equivalent firewall/security-group rules
+in the OVH control panel.
+
+## Deploy
+
+From `/opt/llm-automation-platform`:
+
+```sh
+make prod-up
+make prod-logs
+```
+
+Or directly:
+
+```sh
+docker compose -f infra/compose.yaml -f infra/compose.prod.yaml up -d --build
+```
+
+Verify:
+
+```sh
+docker compose -f infra/compose.yaml -f infra/compose.prod.yaml ps
+curl -I https://automation.youssef.here
+```
+
+The first request should redirect through Google login, and after sign-in
+Node-RED should load.
+
+## Updating
+
+```sh
+cd /opt/llm-automation-platform
+git pull --ff-only
+make prod-up
+```
+
+## Operations
+
+- Follow logs: `make prod-logs`
+- Stop production stack: `make prod-down`
+- Back up PostgreSQL before upgrades, for example:
+  ```sh
+  docker compose -f infra/compose.yaml -f infra/compose.prod.yaml exec -T postgres \
+    sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > backup.sql
+  ```
+
+Secrets belong only in `infra/.env` and
+`infra/oauth2-proxy/authenticated-emails.txt`; both are gitignored.

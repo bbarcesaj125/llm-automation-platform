@@ -9,15 +9,30 @@ and correlation.
 - `settings.js` - minimal runtime settings using environment variables
 - `package.json` - additional node dependencies when needed
 
+## Newsletter workflow
+
+Trigger `Run Newsletter` from the inject node.
+
+Required configuration:
+
+- `FEED_URLS`: comma-separated RSS/Atom feed URLs
+- `NEWSLETTER_TITLE`: optional newsletter title
+- `MAX_ARTICLES`: number of top-ranked articles to summarize (default 5)
+- `SERVICE_RETRY_ATTEMPTS`: total attempts per service call (default 3)
+
+Service URLs come from environment variables (`WORKFLOW_SERVICE_URL`,
+`FETCH_SERVICE_URL`, `LLM_SERVICE_URL`, `NEWSLETTER_SERVICE_URL`).
+
 ## Rules
 
 - Never store credentials or secrets in `flows.json`.
-- Use service URLs from environment variables
-  (`WORKFLOW_SERVICE_URL`, `FETCH_SERVICE_URL`, `LLM_SERVICE_URL`,
-  `NEWSLETTER_SERVICE_URL`).
 - Send `X-Run-ID` and `X-Step-ID` on workflow-related calls; `POST /v1/runs`
   uses `X-Step-ID` and `Idempotency-Key` without `X-Run-ID`.
 - Persist durable state only through `workflow-service`.
 - Keep retry policy visible in the flow and respect the API `retryable` flag.
+  The `Call Service with Retry` subflow retries retryable failures after a
+  1 second delay up to `SERVICE_RETRY_ATTEMPTS`.
+- Failure paths attempt to transition the run to `FAILED` and emit workflow
+  failure details to the debug sidebar.
 
 See `docs/workflow.md` and `docs/api-conventions.md`.

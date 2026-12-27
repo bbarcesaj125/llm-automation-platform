@@ -27,12 +27,15 @@ make check
 - `workflow-service` implements run creation/retrieval, atomic top-level state
   updates, lifecycle transitions, PostgreSQL migrations, and idempotent run
   creation.
-- `fetch-service`, `llm-service`, and `newsletter-service` currently expose
-  `/healthz` and `/readyz`; their capability endpoints are implemented next.
-- `llm-service` configuration is wired for OpenRouter via `OPENROUTER_API_KEY`,
-  `OPENROUTER_BASE_URL`, `LLM_MODEL`, and `LLM_TIMEOUT`.
-- Versioned prompts, Node-RED settings/placeholder flow, and Compose
-  infrastructure are in place.
+- `fetch-service` implements RSS/Atom ingestion with SSRF protections and
+  deterministic article IDs.
+- `llm-service` implements OpenRouter ranking/summarization with versioned
+  prompt loading and structured-output validation.
+- `newsletter-service` implements deterministic HTML rendering with escaped
+  content.
+- Node-RED contains the newsletter reference workflow with correlation headers,
+  explicit persist steps, failure handling, and a shared retry subflow.
+- Set `FEED_URLS` in `infra/.env` before triggering the workflow from Node-RED.
 
 ## Commands
 

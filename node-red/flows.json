@@ -1,19 +1,666 @@
 [
   {
-    "id": "tab-newsletter",
+    "id": "1000000000000001",
     "type": "tab",
     "label": "Newsletter",
     "disabled": false,
-    "info": "Reference newsletter workflow tab. Workflow implementation follows the platform scaffold."
+    "info": "Reference newsletter workflow: create run, fetch RSS/Atom feeds, rank, summarize, render HTML, persist state, complete run. Service calls use the shared retry subflow."
   },
   {
-    "id": "comment-scaffold",
-    "type": "comment",
-    "z": "tab-newsletter",
-    "name": "Scaffold placeholder",
-    "info": "Reference workflow nodes will be added during implementation. Use service URLs from environment variables and never store credentials in flows.",
-    "x": 220,
-    "y": 100,
+    "id": "3000000000000001",
+    "type": "inject",
+    "z": "1000000000000001",
+    "name": "Run Newsletter",
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 120,
+    "y": 80,
+    "wires": [
+      [
+        "3000000000000002"
+      ]
+    ]
+  },
+  {
+    "id": "3000000000000002",
+    "type": "function",
+    "z": "1000000000000001",
+    "name": "Init Run",
+    "func": "const feedURLs = (env.get(\"FEED_URLS\") || \"\").split(\",\").map((s) => s.trim()).filter(Boolean);\nif (feedURLs.length === 0) {\n    node.error(\"FEED_URLS must configure at least one RSS/Atom feed URL\");\n    return null;\n}\nconst triggerId = Date.now().toString(36) + \"-\" + Math.random().toString(36).slice(2, 8);\nmsg.workflow = {\n    runId: null,\n    feedURLs,\n    title: env.get(\"NEWSLETTER_TITLE\") || \"Weekly Newsletter\",\n    currentStep: \"create-run\"\n};\nmsg.method = \"POST\";\nmsg.url = env.get(\"WORKFLOW_SERVICE_URL\") + \"/v1/runs\";\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"X-Step-ID\": \"create-run\",\n    \"Idempotency-Key\": \"newsletter-\" + triggerId\n};\nmsg.payload = { workflow_id: \"newsletter\" };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 300,
+    "y": 80,
+    "wires": [
+      [
+        "3000000000000003"
+      ]
+    ]
+  },
+  {
+    "id": "3000000000000003",
+    "type": "subflow:2000000000000001",
+    "z": "1000000000000001",
+    "name": "Create Run",
+    "x": 520,
+    "y": 80,
+    "wires": [
+      [
+        "3000000000000004"
+      ],
+      [
+        "3000000000000019"
+      ]
+    ]
+  },
+  {
+    "id": "3000000000000004",
+    "type": "function",
+    "z": "1000000000000001",
+    "name": "Store Run ID and Mark Running",
+    "func": "if (!msg.payload || !msg.payload.run_id) {\n    node.error(\"Create Run response is missing run_id\");\n    return null;\n}\nmsg.workflow.runId = msg.payload.run_id;\nmsg.workflow.currentStep = \"mark-running\";\nmsg.method = \"PATCH\";\nmsg.url = env.get(\"WORKFLOW_SERVICE_URL\") + \"/v1/runs/\" + encodeURIComponent(msg.workflow.runId) + \"/status\";\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"X-Run-ID\": msg.workflow.runId,\n    \"X-Step-ID\": \"mark-running\"\n};\nmsg.payload = { status: \"RUNNING\" };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 720,
+    "y": 80,
+    "wires": [
+      [
+        "3000000000000005"
+      ]
+    ]
+  },
+  {
+    "id": "3000000000000005",
+    "type": "subflow:2000000000000001",
+    "z": "1000000000000001",
+    "name": "Mark Running",
+    "x": 960,
+    "y": 80,
+    "wires": [
+      [
+        "3000000000000006"
+      ],
+      [
+        "3000000000000019"
+      ]
+    ]
+  },
+  {
+    "id": "3000000000000006",
+    "type": "function",
+    "z": "1000000000000001",
+    "name": "Prepare Fetch",
+    "func": "msg.workflow.currentStep = \"fetch\";\nmsg.method = \"POST\";\nmsg.url = env.get(\"FETCH_SERVICE_URL\") + \"/v1/fetch\";\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"X-Run-ID\": msg.workflow.runId,\n    \"X-Step-ID\": \"fetch\"\n};\nmsg.payload = {\n    sources: msg.workflow.feedURLs.map((url) => ({ type: \"rss\", url }))\n};\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1200,
+    "y": 80,
+    "wires": [
+      [
+        "3000000000000007"
+      ]
+    ]
+  },
+  {
+    "id": "3000000000000007",
+    "type": "subflow:2000000000000001",
+    "z": "1000000000000001",
+    "name": "Fetch Articles",
+    "x": 1420,
+    "y": 80,
+    "wires": [
+      [
+        "3000000000000008"
+      ],
+      [
+        "3000000000000019"
+      ]
+    ]
+  },
+  {
+    "id": "3000000000000008",
+    "type": "function",
+    "z": "1000000000000001",
+    "name": "Prepare Persist Articles",
+    "func": "if (!msg.payload || !Array.isArray(msg.payload.articles)) {\n    node.error(\"Fetch response is missing articles\");\n    return null;\n}\nmsg.workflow.articles = msg.payload.articles;\nmsg.workflow.currentStep = \"persist-articles\";\nmsg.method = \"PATCH\";\nmsg.url = env.get(\"WORKFLOW_SERVICE_URL\") + \"/v1/runs/\" + encodeURIComponent(msg.workflow.runId) + \"/state\";\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"X-Run-ID\": msg.workflow.runId,\n    \"X-Step-ID\": \"persist-articles\"\n};\nmsg.payload = { articles: msg.workflow.articles };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1640,
+    "y": 80,
+    "wires": [
+      [
+        "3000000000000009"
+      ]
+    ]
+  },
+  {
+    "id": "3000000000000009",
+    "type": "subflow:2000000000000001",
+    "z": "1000000000000001",
+    "name": "Persist Articles",
+    "x": 1880,
+    "y": 80,
+    "wires": [
+      [
+        "300000000000000a"
+      ],
+      [
+        "3000000000000019"
+      ]
+    ]
+  },
+  {
+    "id": "300000000000000a",
+    "type": "function",
+    "z": "1000000000000001",
+    "name": "Prepare Rank",
+    "func": "const articles = msg.workflow.articles || [];\nif (articles.length === 0) {\n    node.error(\"No articles were fetched\");\n    return null;\n}\nmsg.workflow.currentStep = \"rank-articles\";\nmsg.method = \"POST\";\nmsg.url = env.get(\"LLM_SERVICE_URL\") + \"/v1/rank-articles\";\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"X-Run-ID\": msg.workflow.runId,\n    \"X-Step-ID\": \"rank-articles\"\n};\nmsg.payload = {\n    articles: articles.map((a) => ({\n        id: a.id,\n        title: a.title,\n        url: a.url,\n        source: a.source,\n        published_at: a.published_at,\n        content: a.content\n    }))\n};\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 120,
+    "y": 180,
+    "wires": [
+      [
+        "300000000000000b"
+      ]
+    ]
+  },
+  {
+    "id": "300000000000000b",
+    "type": "subflow:2000000000000001",
+    "z": "1000000000000001",
+    "name": "Rank Articles",
+    "x": 360,
+    "y": 180,
+    "wires": [
+      [
+        "300000000000000c"
+      ],
+      [
+        "3000000000000019"
+      ]
+    ]
+  },
+  {
+    "id": "300000000000000c",
+    "type": "function",
+    "z": "1000000000000001",
+    "name": "Prepare Persist Ranking",
+    "func": "if (!msg.payload || !Array.isArray(msg.payload.rankings)) {\n    node.error(\"Rank response is missing rankings\");\n    return null;\n}\nmsg.workflow.rankedArticles = msg.payload.rankings;\nmsg.workflow.currentStep = \"persist-ranking\";\nmsg.method = \"PATCH\";\nmsg.url = env.get(\"WORKFLOW_SERVICE_URL\") + \"/v1/runs/\" + encodeURIComponent(msg.workflow.runId) + \"/state\";\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"X-Run-ID\": msg.workflow.runId,\n    \"X-Step-ID\": \"persist-ranking\"\n};\nmsg.payload = { ranked_articles: msg.workflow.rankedArticles };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 600,
+    "y": 180,
+    "wires": [
+      [
+        "300000000000000d"
+      ]
+    ]
+  },
+  {
+    "id": "300000000000000d",
+    "type": "subflow:2000000000000001",
+    "z": "1000000000000001",
+    "name": "Persist Ranking",
+    "x": 840,
+    "y": 180,
+    "wires": [
+      [
+        "300000000000000e"
+      ],
+      [
+        "3000000000000019"
+      ]
+    ]
+  },
+  {
+    "id": "300000000000000e",
+    "type": "function",
+    "z": "1000000000000001",
+    "name": "Prepare Summarize",
+    "func": "const limit = Math.max(1, Number(env.get(\"MAX_ARTICLES\") || 5));\nconst rankings = (msg.workflow.rankedArticles || []).slice(0, limit);\nconst byId = new Map((msg.workflow.articles || []).map((a) => [a.id, a]));\nconst selected = rankings.map((r) => byId.get(r.article_id)).filter(Boolean);\nif (selected.length === 0) {\n    node.error(\"No ranked articles available to summarize\");\n    return null;\n}\nmsg.workflow.selectedArticles = selected;\nmsg.workflow.currentStep = \"summarize-articles\";\nmsg.method = \"POST\";\nmsg.url = env.get(\"LLM_SERVICE_URL\") + \"/v1/summarize-articles\";\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"X-Run-ID\": msg.workflow.runId,\n    \"X-Step-ID\": \"summarize-articles\"\n};\nmsg.payload = {\n    articles: selected.map((a) => ({\n        id: a.id,\n        title: a.title,\n        url: a.url,\n        source: a.source,\n        published_at: a.published_at,\n        content: a.content\n    }))\n};\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1080,
+    "y": 180,
+    "wires": [
+      [
+        "300000000000000f"
+      ]
+    ]
+  },
+  {
+    "id": "300000000000000f",
+    "type": "subflow:2000000000000001",
+    "z": "1000000000000001",
+    "name": "Summarize Articles",
+    "x": 1320,
+    "y": 180,
+    "wires": [
+      [
+        "3000000000000010"
+      ],
+      [
+        "3000000000000019"
+      ]
+    ]
+  },
+  {
+    "id": "3000000000000010",
+    "type": "function",
+    "z": "1000000000000001",
+    "name": "Prepare Persist Summaries",
+    "func": "if (!msg.payload || !Array.isArray(msg.payload.summaries)) {\n    node.error(\"Summarize response is missing summaries\");\n    return null;\n}\nmsg.workflow.summaries = msg.payload.summaries;\nmsg.workflow.currentStep = \"persist-summaries\";\nmsg.method = \"PATCH\";\nmsg.url = env.get(\"WORKFLOW_SERVICE_URL\") + \"/v1/runs/\" + encodeURIComponent(msg.workflow.runId) + \"/state\";\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"X-Run-ID\": msg.workflow.runId,\n    \"X-Step-ID\": \"persist-summaries\"\n};\nmsg.payload = { summaries: msg.workflow.summaries };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1560,
+    "y": 180,
+    "wires": [
+      [
+        "3000000000000011"
+      ]
+    ]
+  },
+  {
+    "id": "3000000000000011",
+    "type": "subflow:2000000000000001",
+    "z": "1000000000000001",
+    "name": "Persist Summaries",
+    "x": 1800,
+    "y": 180,
+    "wires": [
+      [
+        "3000000000000012"
+      ],
+      [
+        "3000000000000019"
+      ]
+    ]
+  },
+  {
+    "id": "3000000000000012",
+    "type": "function",
+    "z": "1000000000000001",
+    "name": "Prepare Build Newsletter",
+    "func": "const summaryById = new Map((msg.workflow.summaries || []).map((s) => [s.article_id, s]));\nconst sections = (msg.workflow.selectedArticles || []).map((a) => {\n    const summary = summaryById.get(a.id);\n    if (!summary) {\n        return null;\n    }\n    return {\n        article_id: a.id,\n        title: a.title,\n        url: a.url,\n        summary: summary.summary\n    };\n}).filter(Boolean);\nif (sections.length === 0) {\n    node.error(\"No summaries available to build newsletter\");\n    return null;\n}\nmsg.workflow.currentStep = \"build-newsletter\";\nmsg.method = \"POST\";\nmsg.url = env.get(\"NEWSLETTER_SERVICE_URL\") + \"/v1/build-newsletter\";\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"X-Run-ID\": msg.workflow.runId,\n    \"X-Step-ID\": \"build-newsletter\"\n};\nmsg.payload = {\n    title: msg.workflow.title,\n    sections\n};\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 120,
+    "y": 280,
+    "wires": [
+      [
+        "3000000000000013"
+      ]
+    ]
+  },
+  {
+    "id": "3000000000000013",
+    "type": "subflow:2000000000000001",
+    "z": "1000000000000001",
+    "name": "Build Newsletter",
+    "x": 360,
+    "y": 280,
+    "wires": [
+      [
+        "3000000000000014"
+      ],
+      [
+        "3000000000000019"
+      ]
+    ]
+  },
+  {
+    "id": "3000000000000014",
+    "type": "function",
+    "z": "1000000000000001",
+    "name": "Prepare Persist Newsletter",
+    "func": "if (!msg.payload || typeof msg.payload.html !== \"string\") {\n    node.error(\"Build Newsletter response is missing html\");\n    return null;\n}\nmsg.workflow.newsletter = { html: msg.payload.html };\nmsg.workflow.currentStep = \"persist-newsletter\";\nmsg.method = \"PATCH\";\nmsg.url = env.get(\"WORKFLOW_SERVICE_URL\") + \"/v1/runs/\" + encodeURIComponent(msg.workflow.runId) + \"/state\";\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"X-Run-ID\": msg.workflow.runId,\n    \"X-Step-ID\": \"persist-newsletter\"\n};\nmsg.payload = { newsletter: msg.workflow.newsletter };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 600,
+    "y": 280,
+    "wires": [
+      [
+        "3000000000000015"
+      ]
+    ]
+  },
+  {
+    "id": "3000000000000015",
+    "type": "subflow:2000000000000001",
+    "z": "1000000000000001",
+    "name": "Persist Newsletter",
+    "x": 840,
+    "y": 280,
+    "wires": [
+      [
+        "3000000000000016"
+      ],
+      [
+        "3000000000000019"
+      ]
+    ]
+  },
+  {
+    "id": "3000000000000016",
+    "type": "function",
+    "z": "1000000000000001",
+    "name": "Prepare Complete Run",
+    "func": "msg.workflow.currentStep = \"complete-run\";\nmsg.method = \"PATCH\";\nmsg.url = env.get(\"WORKFLOW_SERVICE_URL\") + \"/v1/runs/\" + encodeURIComponent(msg.workflow.runId) + \"/status\";\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"X-Run-ID\": msg.workflow.runId,\n    \"X-Step-ID\": \"complete-run\"\n};\nmsg.payload = { status: \"COMPLETED\" };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1080,
+    "y": 280,
+    "wires": [
+      [
+        "3000000000000017"
+      ]
+    ]
+  },
+  {
+    "id": "3000000000000017",
+    "type": "subflow:2000000000000001",
+    "z": "1000000000000001",
+    "name": "Complete Run",
+    "x": 1320,
+    "y": 280,
+    "wires": [
+      [
+        "3000000000000018"
+      ],
+      [
+        "3000000000000019"
+      ]
+    ]
+  },
+  {
+    "id": "3000000000000018",
+    "type": "debug",
+    "z": "1000000000000001",
+    "name": "Workflow Complete",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 1560,
+    "y": 280,
     "wires": []
+  },
+  {
+    "id": "3000000000000019",
+    "type": "function",
+    "z": "1000000000000001",
+    "name": "Prepare Failure",
+    "func": "const failure = msg.error || { code: \"workflow_failed\", message: \"workflow failed\", retryable: false };\nconst workflow = msg.workflow || {};\nconst failedStep = workflow.currentStep || \"unknown\";\nconst logMsg = {\n    payload: {\n        run_id: workflow.runId || null,\n        failed_step: failedStep,\n        error: failure\n    }\n};\nif (!workflow.runId) {\n    return [null, logMsg];\n}\nconst markMsg = {\n    workflow,\n    method: \"PATCH\",\n    url: env.get(\"WORKFLOW_SERVICE_URL\") + \"/v1/runs/\" + encodeURIComponent(workflow.runId) + \"/status\",\n    headers: {\n        \"Content-Type\": \"application/json\",\n        \"X-Run-ID\": workflow.runId,\n        \"X-Step-ID\": \"mark-failed\"\n    },\n    payload: { status: \"FAILED\" }\n};\nreturn [markMsg, logMsg];",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 600,
+    "y": 380,
+    "wires": [
+      [
+        "300000000000001a"
+      ],
+      [
+        "300000000000001b"
+      ]
+    ]
+  },
+  {
+    "id": "300000000000001a",
+    "type": "http request",
+    "z": "1000000000000001",
+    "name": "Mark Run Failed",
+    "method": "use",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 840,
+    "y": 380,
+    "wires": [
+      [
+        "300000000000001c"
+      ]
+    ]
+  },
+  {
+    "id": "300000000000001b",
+    "type": "debug",
+    "z": "1000000000000001",
+    "name": "Workflow Failure",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 840,
+    "y": 460,
+    "wires": []
+  },
+  {
+    "id": "300000000000001c",
+    "type": "debug",
+    "z": "1000000000000001",
+    "name": "Mark Failed Response",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 1060,
+    "y": 380,
+    "wires": []
+  },
+  {
+    "id": "2000000000000001",
+    "type": "subflow",
+    "name": "Call Service with Retry",
+    "info": "Calls a platform service using msg.method, msg.url, msg.headers, and msg.payload. Retries retryable failures with a 1 second delay up to SERVICE_RETRY_ATTEMPTS total attempts. Output 1 routes successful responses; output 2 routes final failures with msg.error.",
+    "category": "",
+    "in": [
+      {
+        "x": 80,
+        "y": 80,
+        "wires": [
+          {
+            "id": "2000000000000005"
+          }
+        ]
+      }
+    ],
+    "out": [
+      {
+        "x": 680,
+        "y": 80,
+        "wires": [
+          {
+            "id": "2000000000000003",
+            "port": 0
+          }
+        ]
+      },
+      {
+        "x": 680,
+        "y": 160,
+        "wires": [
+          {
+            "id": "2000000000000003",
+            "port": 2
+          }
+        ]
+      }
+    ],
+    "env": [],
+    "meta": {},
+    "color": "#3FADB5"
+  },
+  {
+    "id": "2000000000000005",
+    "type": "function",
+    "z": "2000000000000001",
+    "name": "Capture Request",
+    "func": "msg._serviceRequest = {\n    url: msg.url,\n    method: msg.method || \"GET\",\n    headers: msg.headers ? JSON.parse(JSON.stringify(msg.headers)) : {},\n    payload: msg.payload\n};\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 220,
+    "y": 80,
+    "wires": [
+      [
+        "2000000000000002"
+      ]
+    ]
+  },
+  {
+    "id": "2000000000000002",
+    "type": "http request",
+    "z": "2000000000000001",
+    "name": "HTTP Request",
+    "method": "use",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 380,
+    "y": 80,
+    "wires": [
+      [
+        "2000000000000003"
+      ]
+    ]
+  },
+  {
+    "id": "2000000000000003",
+    "type": "function",
+    "z": "2000000000000001",
+    "name": "Evaluate Response",
+    "func": "const maxAttempts = Math.max(1, Number(env.get(\"SERVICE_RETRY_ATTEMPTS\") || 3));\nconst attempts = msg._serviceAttempts || 0;\nconst ok = msg.statusCode >= 200 && msg.statusCode < 300;\nif (ok) {\n    delete msg._serviceAttempts;\n    delete msg._serviceRequest;\n    return [msg, null, null];\n}\nconst payloadError = msg.payload && typeof msg.payload === \"object\" && msg.payload.error ? msg.payload.error : null;\nconst retryable = payloadError\n    ? Boolean(payloadError.retryable)\n    : (msg.statusCode === 429 || msg.statusCode >= 500 || typeof msg.statusCode === \"string\");\nmsg.error = {\n    code: payloadError && payloadError.code ? payloadError.code : \"service_call_failed\",\n    message: payloadError && payloadError.message ? payloadError.message : (\"service call failed with status \" + msg.statusCode),\n    retryable\n};\nif (retryable && attempts + 1 < maxAttempts) {\n    msg._serviceAttempts = attempts + 1;\n    const saved = msg._serviceRequest || {};\n    msg.url = saved.url;\n    msg.method = saved.method;\n    msg.headers = saved.headers;\n    msg.payload = saved.payload;\n    delete msg.statusCode;\n    return [null, msg, null];\n}\ndelete msg._serviceAttempts;\ndelete msg._serviceRequest;\nreturn [null, null, msg];",
+    "outputs": 3,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 540,
+    "y": 80,
+    "wires": [
+      [],
+      [
+        "2000000000000004"
+      ],
+      []
+    ]
+  },
+  {
+    "id": "2000000000000004",
+    "type": "delay",
+    "z": "2000000000000001",
+    "name": "Retry Delay (1s)",
+    "pauseType": "delay",
+    "timeout": "1",
+    "timeoutUnits": "seconds",
+    "rate": "1",
+    "nbRateUnits": "1",
+    "rateUnits": "second",
+    "randomFirst": "1",
+    "randomLast": "5",
+    "randomUnits": "seconds",
+    "drop": false,
+    "allowrate": false,
+    "outputs": 1,
+    "x": 220,
+    "y": 180,
+    "wires": [
+      [
+        "2000000000000002"
+      ]
+    ]
   }
 ]

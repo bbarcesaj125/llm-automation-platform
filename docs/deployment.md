@@ -97,7 +97,7 @@ cd /opt/llm-automation-platform
 ```sh
 cp infra/env.example infra/.env
 chmod 600 infra/.env
-openssl rand -base64 32
+openssl rand -base64 24 | tr -d '\n'
 ```
 
 Edit `infra/.env` and set production values:

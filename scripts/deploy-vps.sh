@@ -217,7 +217,7 @@ EOF
 
   umask 077
   printf '%s\n' "$ALLOWED_EMAIL" > infra/oauth2-proxy/authenticated-emails.txt
-  chmod 600 infra/oauth2-proxy/authenticated-emails.txt
+  chmod 644 infra/oauth2-proxy/authenticated-emails.txt
 fi
 
 if [ -z "${DOMAIN:-}" ]; then

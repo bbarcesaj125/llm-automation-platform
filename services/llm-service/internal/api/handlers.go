@@ -1,0 +1,232 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/bbarcesaj125/llm-automation-platform/internal/platform/httpserver"
+	"github.com/bbarcesaj125/llm-automation-platform/services/llm-service/internal/domain"
+	"github.com/bbarcesaj125/llm-automation-platform/services/llm-service/internal/service"
+)
+
+const maxRequestBodyBytes = 2 << 20
+
+type Handler struct {
+	service *service.Service
+	logger  *slog.Logger
+}
+
+func NewHandler(svc *service.Service, logger *slog.Logger) *Handler {
+	return &Handler{service: svc, logger: logger}
+}
+
+func (h *Handler) Register(mux *http.ServeMux) {
+	mux.HandleFunc("POST /v1/rank-articles", h.rankArticles)
+	mux.HandleFunc("POST /v1/summarize-articles", h.summarizeArticles)
+}
+
+type articleInput struct {
+	ID          string     `json:"id"`
+	Title       string     `json:"title,omitempty"`
+	URL         string     `json:"url,omitempty"`
+	Source      string     `json:"source,omitempty"`
+	PublishedAt *time.Time `json:"published_at,omitempty"`
+	Content     string     `json:"content"`
+}
+
+type articlesRequest struct {
+	Articles      []articleInput `json:"articles"`
+	PromptVersion string         `json:"prompt_version,omitempty"`
+}
+
+type metadataResponse struct {
+	PromptVersion string `json:"prompt_version"`
+	Provider      string `json:"provider"`
+	Model         string `json:"model"`
+}
+
+type rankedArticleResponse struct {
+	ArticleID string `json:"article_id"`
+	Score     int    `json:"score"`
+	Reason    string `json:"reason"`
+}
+
+type rankArticlesResponse struct {
+	Rankings []rankedArticleResponse `json:"rankings"`
+	Metadata metadataResponse        `json:"metadata"`
+}
+
+type summarizedArticleResponse struct {
+	ArticleID string `json:"article_id"`
+	Summary   string `json:"summary"`
+}
+
+type summarizeArticlesResponse struct {
+	Summaries []summarizedArticleResponse `json:"summaries"`
+	Metadata  metadataResponse            `json:"metadata"`
+}
+
+func toDomainArticles(inputs []articleInput) []domain.Article {
+	articles := make([]domain.Article, 0, len(inputs))
+	for _, input := range inputs {
+		articles = append(articles, domain.Article{
+			ID:          input.ID,
+			Title:       input.Title,
+			URL:         input.URL,
+			Source:      input.Source,
+			PublishedAt: input.PublishedAt,
+			Content:     input.Content,
+		})
+	}
+	return articles
+}
+
+func toMetadataResponse(metadata service.Metadata) metadataResponse {
+	return metadataResponse{
+		PromptVersion: metadata.PromptVersion,
+		Provider:      metadata.Provider,
+		Model:         metadata.Model,
+	}
+}
+
+func (h *Handler) rankArticles(w http.ResponseWriter, r *http.Request) {
+	const operation = "rank_articles"
+
+	if _, ok := h.requireCorrelation(w, r, operation); !ok {
+		return
+	}
+	var request articlesRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		h.writeDecodeError(w, r, operation, err)
+		return
+	}
+	result, metadata, err := h.service.RankArticles(r.Context(), toDomainArticles(request.Articles), request.PromptVersion)
+	if err != nil {
+		h.writeServiceError(w, r, operation, err)
+		return
+	}
+	rankings := make([]rankedArticleResponse, 0, len(result.Rankings))
+	for _, ranking := range result.Rankings {
+		rankings = append(rankings, rankedArticleResponse{
+			ArticleID: ranking.ArticleID,
+			Score:     ranking.Score,
+			Reason:    ranking.Reason,
+		})
+	}
+	httpserver.WriteJSON(w, http.StatusOK, rankArticlesResponse{
+		Rankings: rankings,
+		Metadata: toMetadataResponse(metadata),
+	})
+}
+
+func (h *Handler) summarizeArticles(w http.ResponseWriter, r *http.Request) {
+	const operation = "summarize_articles"
+
+	if _, ok := h.requireCorrelation(w, r, operation); !ok {
+		return
+	}
+	var request articlesRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		h.writeDecodeError(w, r, operation, err)
+		return
+	}
+	result, metadata, err := h.service.SummarizeArticles(r.Context(), toDomainArticles(request.Articles), request.PromptVersion)
+	if err != nil {
+		h.writeServiceError(w, r, operation, err)
+		return
+	}
+	summaries := make([]summarizedArticleResponse, 0, len(result.Summaries))
+	for _, summary := range result.Summaries {
+		summaries = append(summaries, summarizedArticleResponse{
+			ArticleID: summary.ArticleID,
+			Summary:   summary.Summary,
+		})
+	}
+	httpserver.WriteJSON(w, http.StatusOK, summarizeArticlesResponse{
+		Summaries: summaries,
+		Metadata:  toMetadataResponse(metadata),
+	})
+}
+
+func (h *Handler) requireCorrelation(w http.ResponseWriter, r *http.Request, operation string) (httpserver.Correlation, bool) {
+	correlation := httpserver.CorrelationFromContext(r.Context())
+	if validationErr := httpserver.ValidateCorrelation(correlation, true); validationErr != nil {
+		h.writeError(w, r, operation, http.StatusBadRequest, validationErr.Code, validationErr.Message, false)
+		return httpserver.Correlation{}, false
+	}
+	return correlation, true
+}
+
+func (h *Handler) writeServiceError(w http.ResponseWriter, r *http.Request, operation string, err error) {
+	var appErr *service.Error
+	if errors.As(err, &appErr) {
+		h.writeError(w, r, operation, statusForErrorCode(appErr.Code), appErr.Code, appErr.Message, appErr.Retryable)
+		return
+	}
+	correlation := httpserver.CorrelationFromContext(r.Context())
+	h.logger.Error("request failed",
+		"operation", operation,
+		"run_id", correlation.RunID,
+		"step_id", correlation.StepID,
+		"error_code", "internal_error",
+		"error", err,
+	)
+	httpserver.WriteError(w, http.StatusInternalServerError, "internal_error", "internal server error", true)
+}
+
+func statusForErrorCode(code string) int {
+	switch code {
+	case "invalid_request":
+		return http.StatusBadRequest
+	case "request_too_large":
+		return http.StatusRequestEntityTooLarge
+	case "llm_rate_limited":
+		return http.StatusTooManyRequests
+	case "llm_provider_timeout":
+		return http.StatusGatewayTimeout
+	case "prompt_not_found", "prompt_load_failed":
+		return http.StatusInternalServerError
+	case "llm_auth_error", "llm_provider_error", "llm_provider_unavailable", "llm_invalid_response", "llm_invalid_output":
+		return http.StatusBadGateway
+	default:
+		return http.StatusInternalServerError
+	}
+}
+
+func (h *Handler) writeDecodeError(w http.ResponseWriter, r *http.Request, operation string, err error) {
+	var maxBytesErr *http.MaxBytesError
+	if errors.As(err, &maxBytesErr) {
+		h.writeError(w, r, operation, http.StatusRequestEntityTooLarge, "request_too_large", "request body is too large", false)
+		return
+	}
+	h.writeError(w, r, operation, http.StatusBadRequest, "invalid_request", "invalid JSON request body", false)
+}
+
+func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, operation string, status int, code, message string, retryable bool) {
+	correlation := httpserver.CorrelationFromContext(r.Context())
+	h.logger.Warn("request failed",
+		"operation", operation,
+		"status", status,
+		"error_code", code,
+		"run_id", correlation.RunID,
+		"step_id", correlation.StepID,
+	)
+	httpserver.WriteError(w, status, code, message, retryable)
+}
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
+	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(dst); err != nil {
+		return err
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return errors.New("request body must contain a single JSON value")
+	}
+	return nil
+}

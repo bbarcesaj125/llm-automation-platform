@@ -9,7 +9,10 @@ import (
 
 	"github.com/bbarcesaj125/llm-automation-platform/internal/platform/httpserver"
 	"github.com/bbarcesaj125/llm-automation-platform/internal/platform/logging"
+	"github.com/bbarcesaj125/llm-automation-platform/services/llm-service/internal/adapters"
+	llmapi "github.com/bbarcesaj125/llm-automation-platform/services/llm-service/internal/api"
 	"github.com/bbarcesaj125/llm-automation-platform/services/llm-service/internal/config"
+	"github.com/bbarcesaj125/llm-automation-platform/services/llm-service/internal/service"
 )
 
 func main() {
@@ -23,7 +26,18 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	handler := httpserver.NewHandler("llm-service", logger, nil)
+	promptLoader := adapters.NewFilePromptLoader(cfg.PromptsDir)
+	provider := adapters.NewOpenRouter(cfg.OpenRouterAPIKey, cfg.OpenRouterBaseURL, cfg.LLMModel, cfg.LLMTimeout)
+	svc := service.New(provider, promptLoader)
+	apiHandler := llmapi.NewHandler(svc, logger)
+
+	logger.Info("llm provider configured",
+		"provider", "openrouter",
+		"model", cfg.LLMModel,
+		"prompts_dir", cfg.PromptsDir,
+	)
+
+	handler := httpserver.NewHandlerWithRoutes("llm-service", logger, nil, apiHandler.Register)
 	if err := httpserver.Run(ctx, cfg.HTTPAddr, handler, logger); err != nil {
 		logger.Error("http server stopped with error", "error", err)
 		os.Exit(1)

@@ -1,0 +1,173 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/bbarcesaj125/llm-automation-platform/services/llm-service/internal/domain"
+)
+
+type fakeProvider struct {
+	request  GenerateRequest
+	response GenerateResponse
+	err      error
+}
+
+func (f *fakeProvider) Generate(_ context.Context, request GenerateRequest) (GenerateResponse, error) {
+	f.request = request
+	if f.err != nil {
+		return GenerateResponse{}, f.err
+	}
+	return f.response, nil
+}
+
+type fakePromptLoader struct {
+	capability string
+	version    string
+	prompt     string
+	err        error
+}
+
+func (f *fakePromptLoader) Load(capability, version string) (string, error) {
+	f.capability = capability
+	f.version = version
+	if f.err != nil {
+		return "", f.err
+	}
+	return f.prompt, nil
+}
+
+func testArticles() []domain.Article {
+	return []domain.Article{
+		{ID: "a1", Title: "First", URL: "https://example.com/a1", Content: "Alpha"},
+		{ID: "a2", Title: "Second", URL: "https://example.com/a2", Content: "Beta"},
+	}
+}
+
+func TestRankArticlesSuccess(t *testing.T) {
+	provider := &fakeProvider{response: GenerateResponse{
+		Content:  `{"rankings":[{"article_id":"a2","score":90,"reason":"More relevant"},{"article_id":"a1","score":40,"reason":"Less relevant"}]}`,
+		Provider: "openrouter",
+		Model:    "test-model",
+	}}
+	loader := &fakePromptLoader{prompt: "rank system prompt"}
+	svc := New(provider, loader)
+
+	result, metadata, err := svc.RankArticles(context.Background(), testArticles(), "")
+	if err != nil {
+		t.Fatalf("RankArticles returned error: %v", err)
+	}
+	if loader.capability != "rank_articles" || loader.version != "v1" {
+		t.Fatalf("prompt loader called with %q/%q", loader.capability, loader.version)
+	}
+	if provider.request.SystemPrompt != "rank system prompt" || !strings.Contains(provider.request.UserPrompt, `"id":"a1"`) {
+		t.Fatalf("unexpected provider request: %+v", provider.request)
+	}
+	if len(result.Rankings) != 2 || result.Rankings[0].ArticleID != "a2" || result.Rankings[0].Score != 90 {
+		t.Fatalf("unexpected rankings: %+v", result.Rankings)
+	}
+	if metadata.PromptVersion != "v1" || metadata.Provider != "openrouter" || metadata.Model != "test-model" {
+		t.Fatalf("unexpected metadata: %+v", metadata)
+	}
+}
+
+func TestRankArticlesInvalidOutput(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+	}{
+		{name: "malformed json", content: "not json"},
+		{name: "missing score", content: `{"rankings":[{"article_id":"a1","reason":"why"},{"article_id":"a2","score":5,"reason":"why"}]}`},
+		{name: "missing article", content: `{"rankings":[{"article_id":"a1","score":5,"reason":"why"}]}`},
+		{name: "unknown article", content: `{"rankings":[{"article_id":"a1","score":5,"reason":"why"},{"article_id":"a2","score":5,"reason":"why"},{"article_id":"a3","score":5,"reason":"why"}]}`},
+		{name: "score out of range", content: `{"rankings":[{"article_id":"a1","score":101,"reason":"why"},{"article_id":"a2","score":5,"reason":"why"}]}`},
+		{name: "empty reason", content: `{"rankings":[{"article_id":"a1","score":5,"reason":""},{"article_id":"a2","score":5,"reason":"why"}]}`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			provider := &fakeProvider{response: GenerateResponse{Content: test.content, Provider: "openrouter", Model: "test-model"}}
+			svc := New(provider, &fakePromptLoader{prompt: "prompt"})
+			_, _, err := svc.RankArticles(context.Background(), testArticles(), "v1")
+			var appErr *Error
+			if !errors.As(err, &appErr) || appErr.Code != "llm_invalid_output" || !appErr.Retryable {
+				t.Fatalf("error = %#v, want retryable llm_invalid_output", err)
+			}
+		})
+	}
+}
+
+func TestSummarizeArticlesSuccess(t *testing.T) {
+	provider := &fakeProvider{response: GenerateResponse{
+		Content:  `{"summaries":[{"article_id":"a1","summary":"Alpha summary"},{"article_id":"a2","summary":"Beta summary"}]}`,
+		Provider: "openrouter",
+		Model:    "test-model",
+	}}
+	loader := &fakePromptLoader{prompt: "summary prompt"}
+	svc := New(provider, loader)
+
+	result, metadata, err := svc.SummarizeArticles(context.Background(), testArticles(), "v2")
+	if err != nil {
+		t.Fatalf("SummarizeArticles returned error: %v", err)
+	}
+	if loader.capability != "summarize_articles" || loader.version != "v2" {
+		t.Fatalf("prompt loader called with %q/%q", loader.capability, loader.version)
+	}
+	if len(result.Summaries) != 2 || result.Summaries[0].Summary != "Alpha summary" {
+		t.Fatalf("unexpected summaries: %+v", result.Summaries)
+	}
+	if metadata.PromptVersion != "v2" {
+		t.Fatalf("prompt version = %q, want v2", metadata.PromptVersion)
+	}
+}
+
+func TestSummarizeArticlesInvalidOutput(t *testing.T) {
+	provider := &fakeProvider{response: GenerateResponse{Content: `{"summaries":[{"article_id":"a1","summary":"ok"}]}`}}
+	svc := New(provider, &fakePromptLoader{prompt: "prompt"})
+	_, _, err := svc.SummarizeArticles(context.Background(), testArticles(), "v1")
+	var appErr *Error
+	if !errors.As(err, &appErr) || appErr.Code != "llm_invalid_output" {
+		t.Fatalf("error = %#v, want llm_invalid_output", err)
+	}
+}
+
+func TestInputValidation(t *testing.T) {
+	provider := &fakeProvider{}
+	svc := New(provider, &fakePromptLoader{prompt: "prompt"})
+
+	if _, _, err := svc.RankArticles(context.Background(), nil, "v1"); !hasCode(err, "invalid_request") {
+		t.Fatalf("empty articles error = %v", err)
+	}
+	duplicate := []domain.Article{{ID: "a1"}, {ID: "a1"}}
+	if _, _, err := svc.RankArticles(context.Background(), duplicate, "v1"); !hasCode(err, "invalid_request") {
+		t.Fatalf("duplicate articles error = %v", err)
+	}
+	if _, _, err := svc.RankArticles(context.Background(), testArticles(), "bad"); !hasCode(err, "invalid_request") {
+		t.Fatalf("bad version error = %v", err)
+	}
+}
+
+func TestProviderErrorPropagates(t *testing.T) {
+	providerErr := NewError("llm_rate_limited", "rate limited", true)
+	svc := New(&fakeProvider{err: providerErr}, &fakePromptLoader{prompt: "prompt"})
+	_, _, err := svc.RankArticles(context.Background(), testArticles(), "v1")
+	var appErr *Error
+	if !errors.As(err, &appErr) || appErr.Code != "llm_rate_limited" || !appErr.Retryable {
+		t.Fatalf("error = %#v, want propagated provider error", err)
+	}
+}
+
+func TestPromptErrorPropagates(t *testing.T) {
+	loaderErr := NewError("prompt_not_found", "prompt missing", false)
+	svc := New(&fakeProvider{}, &fakePromptLoader{err: loaderErr})
+	_, _, err := svc.RankArticles(context.Background(), testArticles(), "v9")
+	if !hasCode(err, "prompt_not_found") {
+		t.Fatalf("error = %v, want prompt_not_found", err)
+	}
+}
+
+func hasCode(err error, code string) bool {
+	var appErr *Error
+	return errors.As(err, &appErr) && appErr.Code == code
+}

@@ -220,6 +220,11 @@ EOF
   chmod 600 infra/oauth2-proxy/authenticated-emails.txt
 fi
 
+if [ -z "${DOMAIN:-}" ]; then
+  DOMAIN="$(sed -n 's/^DOMAIN=//p' "$ENV_FILE" | head -n 1 || true)"
+fi
+DOMAIN="${DOMAIN:-$DOMAIN_DEFAULT}"
+
 # --- Firewall hints ---
 section "Checking firewall"
 NFT_BIN="$(command -v nft 2>/dev/null || true)"

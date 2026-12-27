@@ -1,0 +1,46 @@
+package adapters
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/bbarcesaj125/llm-automation-platform/services/newsletter-service/internal/domain"
+)
+
+func TestTemplateRendererEscapesAndIsDeterministic(t *testing.T) {
+	renderer, err := NewTemplateRenderer()
+	if err != nil {
+		t.Fatalf("NewTemplateRenderer returned error: %v", err)
+	}
+	newsletter := domain.Newsletter{
+		Title: `<script>alert("x")</script>`,
+		Sections: []domain.Section{{
+			ArticleID: "a1",
+			Title:     `Title <b>bold</b>`,
+			URL:       "https://example.com/?a=1&b=2",
+			Summary:   `Summary & "quotes"`,
+		}},
+	}
+
+	first, err := renderer.Render(context.Background(), newsletter)
+	if err != nil {
+		t.Fatalf("Render returned error: %v", err)
+	}
+	second, err := renderer.Render(context.Background(), newsletter)
+	if err != nil {
+		t.Fatalf("second Render returned error: %v", err)
+	}
+	if first != second {
+		t.Fatal("rendering is not deterministic")
+	}
+	if strings.Contains(first, "<script>") || strings.Contains(first, "<b>bold</b>") {
+		t.Fatalf("unescaped HTML in output: %s", first)
+	}
+	if !strings.Contains(first, "&lt;script&gt;") || !strings.Contains(first, "Summary &amp; &#34;quotes&#34;") {
+		t.Fatalf("expected escaped content in output: %s", first)
+	}
+	if !strings.Contains(first, `href="https://example.com/?a=1&amp;b=2"`) {
+		t.Fatalf("expected escaped URL in output: %s", first)
+	}
+}

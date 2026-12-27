@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: newsletter-service API
-  version: 0.1.0
+  version: 0.2.0
   description: Deterministic newsletter rendering and validation.
 servers:
   - url: http://newsletter-service:8083
@@ -35,7 +35,71 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Health'
+  /v1/build-newsletter:
+    post:
+      operationId: buildNewsletter
+      summary: Render deterministic newsletter HTML
+      description: Validates newsletter input and renders deterministic HTML with escaped content.
+      parameters:
+        - $ref: '#/components/parameters/RunIDHeader'
+        - $ref: '#/components/parameters/StepIDHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BuildNewsletterRequest'
+      responses:
+        '200':
+          description: Rendered newsletter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuildNewsletterResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
 components:
+  parameters:
+    RunIDHeader:
+      name: X-Run-ID
+      in: header
+      required: true
+      description: Run identifier (UUIDv7).
+      schema:
+        type: string
+        format: uuid
+    StepIDHeader:
+      name: X-Step-ID
+      in: header
+      required: true
+      description: Stable identifier for the logical workflow step invocation.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+  responses:
+    BadRequest:
+      description: Invalid request or correlation input
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    RequestTooLarge:
+      description: Request body exceeds the size limit
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InternalError:
+      description: Internal rendering error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
   schemas:
     Health:
       type: object
@@ -47,3 +111,77 @@ components:
           examples:
             - ok
             - unavailable
+    Section:
+      type: object
+      additionalProperties: false
+      required:
+        - article_id
+        - title
+        - summary
+      properties:
+        article_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        title:
+          type: string
+          minLength: 1
+          maxLength: 300
+        url:
+          type: string
+          maxLength: 2048
+          description: Optional absolute http or https URL.
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    BuildNewsletterRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - sections
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        sections:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Section'
+    BuildNewsletterResponse:
+      type: object
+      required:
+        - html
+      properties:
+        html:
+          type: string
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          $ref: '#/components/schemas/Error'
+    Error:
+      type: object
+      required:
+        - code
+        - message
+        - retryable
+      properties:
+        code:
+          type: string
+          description: Stable machine-readable error code.
+        message:
+          type: string
+          description: Safe human-readable message.
+        retryable:
+          type: boolean
+          description: Whether Node-RED may retry the operation.
+        details:
+          type: object
+          additionalProperties: true

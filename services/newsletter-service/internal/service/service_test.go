@@ -1,0 +1,87 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/bbarcesaj125/llm-automation-platform/services/newsletter-service/internal/domain"
+)
+
+type stubRenderer struct {
+	result string
+	err    error
+	got    domain.Newsletter
+}
+
+func (s *stubRenderer) Render(_ context.Context, newsletter domain.Newsletter) (string, error) {
+	s.got = newsletter
+	if s.err != nil {
+		return "", s.err
+	}
+	return s.result, nil
+}
+
+func sampleNewsletter() domain.Newsletter {
+	return domain.Newsletter{
+		Title: " Weekly Update ",
+		Sections: []domain.Section{{
+			ArticleID: "a1",
+			Title:     " First ",
+			URL:       "https://example.com/a1",
+			Summary:   " Short summary ",
+		}},
+	}
+}
+
+func TestBuildNormalizesAndRenders(t *testing.T) {
+	renderer := &stubRenderer{result: "<html>ok</html>"}
+	svc := New(renderer)
+
+	html, err := svc.Build(context.Background(), sampleNewsletter())
+	if err != nil {
+		t.Fatalf("Build returned error: %v", err)
+	}
+	if html != "<html>ok</html>" {
+		t.Fatalf("html = %q", html)
+	}
+	if renderer.got.Title != "Weekly Update" || renderer.got.Sections[0].Title != "First" || renderer.got.Sections[0].Summary != "Short summary" {
+		t.Fatalf("normalized newsletter = %+v", renderer.got)
+	}
+}
+
+func TestBuildValidationErrors(t *testing.T) {
+	svc := New(&stubRenderer{})
+	tests := []struct {
+		name       string
+		newsletter domain.Newsletter
+	}{
+		{name: "empty title", newsletter: domain.Newsletter{Title: " ", Sections: sampleNewsletter().Sections}},
+		{name: "no sections", newsletter: domain.Newsletter{Title: "Title"}},
+		{name: "missing article id", newsletter: domain.Newsletter{Title: "Title", Sections: []domain.Section{{Title: "t", Summary: "s"}}}},
+		{name: "missing summary", newsletter: domain.Newsletter{Title: "Title", Sections: []domain.Section{{ArticleID: "a1", Title: "t"}}}},
+		{name: "javascript url", newsletter: domain.Newsletter{Title: "Title", Sections: []domain.Section{{ArticleID: "a1", Title: "t", Summary: "s", URL: "javascript:alert(1)"}}}},
+		{name: "relative url", newsletter: domain.Newsletter{Title: "Title", Sections: []domain.Section{{ArticleID: "a1", Title: "t", Summary: "s", URL: "/relative"}}}},
+		{name: "title too long", newsletter: domain.Newsletter{Title: strings.Repeat("a", 201), Sections: sampleNewsletter().Sections}},
+		{name: "summary too long", newsletter: domain.Newsletter{Title: "Title", Sections: []domain.Section{{ArticleID: "a1", Title: "t", Summary: strings.Repeat("a", 2001)}}}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := svc.Build(context.Background(), test.newsletter)
+			var appErr *Error
+			if !errors.As(err, &appErr) || appErr.Code != "invalid_request" {
+				t.Fatalf("error = %#v, want invalid_request", err)
+			}
+		})
+	}
+}
+
+func TestBuildRendererError(t *testing.T) {
+	svc := New(&stubRenderer{err: errors.New("boom")})
+	_, err := svc.Build(context.Background(), sampleNewsletter())
+	var appErr *Error
+	if !errors.As(err, &appErr) || appErr.Code != "render_failed" {
+		t.Fatalf("error = %#v, want render_failed", err)
+	}
+}

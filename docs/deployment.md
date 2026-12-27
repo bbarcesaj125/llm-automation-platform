@@ -129,6 +129,9 @@ Put your Google account email(s) in
 `infra/oauth2-proxy/authenticated-emails.txt`, one per line. Only these
 accounts are allowed through `oauth2-proxy`.
 
+Do not set `--email-domain=*`: oauth2-proxy treats it as allowing every email
+domain and bypasses the authenticated-emails allowlist.
+
 ### Firewall
 
 The VPS uses nftables. Inspect the current rules first:

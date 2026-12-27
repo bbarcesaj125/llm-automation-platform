@@ -22,13 +22,17 @@ make check
 - Internal Go services are reachable only on the Compose network.
 - `make logs` follows logs; `make down` stops the stack.
 
-## Current scaffold status
+## Current status
 
-The repository currently contains the project structure, platform HTTP/logging
-basics, runnable services with `/healthz` and `/readyz`, OpenAPI contracts for
-those endpoints, versioned prompt artifacts, Node-RED settings and placeholder
-flow, and Compose infrastructure. Business endpoints and the reference
-newsletter workflow are implemented next.
+- `workflow-service` implements run creation/retrieval, atomic top-level state
+  updates, lifecycle transitions, PostgreSQL migrations, and idempotent run
+  creation.
+- `fetch-service`, `llm-service`, and `newsletter-service` currently expose
+  `/healthz` and `/readyz`; their capability endpoints are implemented next.
+- `llm-service` configuration is wired for OpenRouter via `OPENROUTER_API_KEY`,
+  `OPENROUTER_BASE_URL`, `LLM_MODEL`, and `LLM_TIMEOUT`.
+- Versioned prompts, Node-RED settings/placeholder flow, and Compose
+  infrastructure are in place.
 
 ## Commands
 

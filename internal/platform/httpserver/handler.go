@@ -14,6 +14,12 @@ type healthResponse struct {
 // NewHandler builds the standard service HTTP handler with health endpoints,
 // correlation extraction, and request logging.
 func NewHandler(service string, logger *slog.Logger, ready func(context.Context) error) http.Handler {
+	return NewHandlerWithRoutes(service, logger, ready, nil)
+}
+
+// NewHandlerWithRoutes builds the standard handler and registers additional
+// service routes on its mux before applying middleware.
+func NewHandlerWithRoutes(service string, logger *slog.Logger, ready func(context.Context) error, register func(*http.ServeMux)) http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -32,6 +38,10 @@ func NewHandler(service string, logger *slog.Logger, ready func(context.Context)
 		}
 		WriteJSON(w, http.StatusOK, healthResponse{Status: "ok"})
 	})
+
+	if register != nil {
+		register(mux)
+	}
 
 	return CorrelationMiddleware(RequestLogger(logger, mux))
 }

@@ -12,7 +12,10 @@ import (
 
 	"github.com/bbarcesaj125/llm-automation-platform/internal/platform/httpserver"
 	"github.com/bbarcesaj125/llm-automation-platform/internal/platform/logging"
+	workflowapi "github.com/bbarcesaj125/llm-automation-platform/services/workflow-service/internal/api"
 	"github.com/bbarcesaj125/llm-automation-platform/services/workflow-service/internal/config"
+	"github.com/bbarcesaj125/llm-automation-platform/services/workflow-service/internal/repository"
+	"github.com/bbarcesaj125/llm-automation-platform/services/workflow-service/internal/service"
 )
 
 func main() {
@@ -41,13 +44,22 @@ func main() {
 		os.Exit(1)
 	}
 
+	if err := repository.Migrate(ctx, pool); err != nil {
+		logger.Error("apply database migrations", "error", err)
+		os.Exit(1)
+	}
+
+	store := repository.NewPostgres(pool)
+	svc := service.New(store)
+	apiHandler := workflowapi.NewHandler(svc, logger)
+
 	ready := func(ctx context.Context) error {
 		pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
 		return pool.Ping(pingCtx)
 	}
 
-	handler := httpserver.NewHandler("workflow-service", logger, ready)
+	handler := httpserver.NewHandlerWithRoutes("workflow-service", logger, ready, apiHandler.Register)
 	if err := httpserver.Run(ctx, cfg.HTTPAddr, handler, logger); err != nil {
 		logger.Error("http server stopped with error", "error", err)
 		os.Exit(1)

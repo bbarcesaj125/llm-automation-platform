@@ -2,7 +2,10 @@ module github.com/bbarcesaj125/llm-automation-platform
 
 go 1.27.5
 
-require github.com/jackc/pgx/v5 v5.14.1
+require (
+	github.com/google/uuid v1.6.0
+	github.com/jackc/pgx/v5 v5.14.1
+)
 
 require (
 	github.com/jackc/pgpassfile v1.0.0 // indirect

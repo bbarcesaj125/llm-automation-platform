@@ -194,7 +194,7 @@ EOF
   ask FEED_URLS "Comma-separated RSS/Atom feed URLs" "$FEED_URLS_DEFAULT"
 
   POSTGRES_PASSWORD="$(openssl rand -hex 24)"
-  OAUTH2_PROXY_COOKIE_SECRET="$(openssl rand -base64 32)"
+  OAUTH2_PROXY_COOKIE_SECRET="$(openssl rand -base64 24 | tr -d '\n')"
 
   umask 077
   TMP_ENV="$(mktemp infra/.env.XXXXXX)"

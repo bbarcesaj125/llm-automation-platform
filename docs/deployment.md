@@ -106,7 +106,7 @@ Edit `infra/.env` and set production values:
 DOMAIN=automation.youssef.here
 OAUTH2_PROXY_CLIENT_ID=...
 OAUTH2_PROXY_CLIENT_SECRET=...
-OAUTH2_PROXY_COOKIE_SECRET=<output of openssl rand -base64 32>
+OAUTH2_PROXY_COOKIE_SECRET=<output of openssl rand -base64 24 | tr -d '\n'>
 
 POSTGRES_USER=automation
 POSTGRES_PASSWORD=<strong random password>

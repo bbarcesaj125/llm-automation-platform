@@ -83,6 +83,59 @@ if [ "$DOCKER_OK" != true ]; then
   sudo usermod -aG docker "$USER" || true
 fi
 
+# --- Docker DNS ---
+section "Configuring Docker DNS"
+DOCKER_DAEMON_JSON=/etc/docker/daemon.json
+DOCKER_DNS_CHANGED=0
+if [ ! -f "$DOCKER_DAEMON_JSON" ]; then
+  sudo mkdir -p /etc/docker
+  sudo tee "$DOCKER_DAEMON_JSON" >/dev/null <<'EOF'
+{
+  "dns": ["1.1.1.1", "8.8.8.8"]
+}
+EOF
+  DOCKER_DNS_CHANGED=1
+elif command -v python3 >/dev/null 2>&1; then
+  set +e
+  sudo python3 - "$DOCKER_DAEMON_JSON" <<'PY'
+import json
+import sys
+
+path = sys.argv[1]
+try:
+    with open(path) as handle:
+        data = json.load(handle)
+except Exception:
+    sys.exit(2)
+
+dns = data.get("dns", [])
+if not isinstance(dns, list):
+    sys.exit(2)
+if "1.1.1.1" not in dns or "8.8.8.8" not in dns:
+    data["dns"] = ["1.1.1.1", "8.8.8.8"]
+    with open(path, "w") as handle:
+        json.dump(data, handle, indent=2)
+        handle.write("\n")
+    sys.exit(10)
+sys.exit(0)
+PY
+  rc=$?
+  set -e
+  if [ "$rc" -eq 10 ]; then
+    DOCKER_DNS_CHANGED=1
+  elif [ "$rc" -eq 2 ]; then
+    echo "WARNING: could not parse /etc/docker/daemon.json; ensure it contains DNS entries 1.1.1.1 and 8.8.8.8." >&2
+  elif [ "$rc" -ne 0 ]; then
+    echo "WARNING: failed updating Docker DNS configuration." >&2
+  fi
+else
+  echo "WARNING: /etc/docker/daemon.json exists and python3 is unavailable; ensure it contains DNS entries 1.1.1.1 and 8.8.8.8." >&2
+fi
+if [ "$DOCKER_DNS_CHANGED" -eq 1 ]; then
+  echo "Restarting Docker to apply DNS configuration..."
+  sudo systemctl restart docker
+fi
+
 if docker info >/dev/null 2>&1; then
   DOCKER=(docker)
 else
@@ -175,20 +228,37 @@ if [ -z "$NFT_BIN" ] && [ -x /sbin/nft ]; then NFT_BIN=/sbin/nft; fi
 UFW_BIN="$(command -v ufw 2>/dev/null || true)"
 if [ -z "$UFW_BIN" ] && [ -x /usr/sbin/ufw ]; then UFW_BIN=/usr/sbin/ufw; fi
 if [ -n "$NFT_BIN" ]; then
-  echo "nftables detected ($NFT_BIN). Ensure your input chain allows TCP 22, 80, and 443."
-  echo "Inspect your rules with:"
-  echo "  sudo $NFT_BIN list ruleset"
-  echo "If your table is 'inet filter' with chain 'input', add:"
-  echo "  sudo $NFT_BIN add rule inet filter input tcp dport 80 accept"
-  echo "  sudo $NFT_BIN add rule inet filter input tcp dport 443 accept"
-  echo "For Docker forwarding, also allow bridge traffic in the forward chain:"
-  echo "  sudo $NFT_BIN add rule inet filter forward iifname \"docker0\" accept"
-  echo "  sudo $NFT_BIN add rule inet filter forward oifname \"docker0\" accept"
-  echo "  sudo $NFT_BIN add rule inet filter forward iifname \"br-*\" accept"
-  echo "  sudo $NFT_BIN add rule inet filter forward oifname \"br-*\" accept"
-  echo "Persist the rules in /etc/nftables.conf and reload with:"
-  echo "  sudo systemctl reload nftables"
-  echo "The script does not modify nftables automatically to avoid locking you out."
+  echo "nftables detected ($NFT_BIN)."
+  ask APPLY_NFT "Apply nftables rules for ports 80/443 and Docker bridge forwarding now? [Y/n]" "Y"
+  if [[ "$APPLY_NFT" =~ ^[Yy]$ ]]; then
+    if sudo "$NFT_BIN" list table inet filter >/dev/null 2>&1; then
+      add_nft_rule() {
+        local chain="$1" check="$2"
+        shift 2
+        if ! sudo "$NFT_BIN" list chain inet filter "$chain" >/dev/null 2>&1; then
+          echo "Chain inet filter $chain not found; skipping: $*" >&2
+          return
+        fi
+        if sudo "$NFT_BIN" list chain inet filter "$chain" 2>/dev/null | grep -Fq -- "$check"; then
+          echo "nftables rule already present ($chain): $*"
+        else
+          sudo "$NFT_BIN" add rule inet filter "$chain" "$@"
+          echo "Added nftables rule ($chain): $*"
+        fi
+      }
+      add_nft_rule input 'tcp dport 80' tcp dport 80 accept
+      add_nft_rule input 'tcp dport 443' tcp dport 443 accept
+      add_nft_rule forward 'iifname "docker0"' iifname "docker0" accept
+      add_nft_rule forward 'oifname "docker0"' oifname "docker0" accept
+      add_nft_rule forward 'iifname "br-*"' iifname "br-*" accept
+      add_nft_rule forward 'oifname "br-*"' oifname "br-*" accept
+      echo "Rules were added to the running ruleset."
+      echo "Persist them in /etc/nftables.conf and reload with:"
+      echo "  sudo nft -c -f /etc/nftables.conf && sudo systemctl reload nftables"
+    else
+      echo "Table 'inet filter' not found; add TCP 80/443 and Docker bridge forwarding rules to your nftables configuration manually."
+    fi
+  fi
 elif [ -n "$UFW_BIN" ]; then
   if sudo ufw status 2>/dev/null | grep -q "Status: active"; then
     echo "UFW is active; allowing OpenSSH, 80/tcp, and 443/tcp."

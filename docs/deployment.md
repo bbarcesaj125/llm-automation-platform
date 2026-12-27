@@ -1,5 +1,21 @@
 # Deployment
 
+## Guided VPS script
+
+For a fresh Debian 13 VPS, copy `scripts/deploy-vps.sh` and run it as your
+normal user (`debianus`):
+
+```sh
+scp scripts/deploy-vps.sh debianus@<vps-ip>:~/
+ssh debianus
+chmod +x ~/deploy-vps.sh
+~/deploy-vps.sh
+```
+
+Prepare the Google OAuth web client and its redirect URI first; the script
+prompts for the remaining values and writes `infra/.env` and the allowed-email
+file with permissions `600`.
+
 ## Production topology
 
 ```text
@@ -114,18 +130,30 @@ accounts are allowed through `oauth2-proxy`.
 
 ### Firewall
 
-Allow SSH and HTTP/HTTPS, and do not expose PostgreSQL or internal service
-ports:
+The VPS uses nftables. Inspect the current rules first:
 
 ```sh
-sudo ufw allow OpenSSH
-sudo ufw allow 80/tcp
-sudo ufw allow 443/tcp
-sudo ufw status
+sudo nft list ruleset
 ```
 
-If `ufw` is not active, configure the equivalent firewall/security-group rules
-in the OVH control panel.
+Ensure TCP ports `22`, `80`, and `443` are allowed in your input chain. If you
+use the common `inet filter` table with an `input` chain, add the web rules:
+
+```sh
+sudo nft add rule inet filter input tcp dport 80 accept
+sudo nft add rule inet filter input tcp dport 443 accept
+```
+
+Persist them in `/etc/nftables.conf` (place them before any drop/reject rule)
+and validate before reloading:
+
+```sh
+sudo nft -c -f /etc/nftables.conf
+sudo systemctl reload nftables
+```
+
+Do not expose PostgreSQL or internal service ports. Also verify the OVH
+firewall/security group allows TCP `22`, `80`, and `443`.
 
 ## Deploy
 

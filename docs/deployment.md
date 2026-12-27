@@ -137,11 +137,15 @@ sudo nft list ruleset
 ```
 
 Ensure TCP ports `22`, `80`, and `443` are allowed in your input chain. If you
-use the common `inet filter` table with an `input` chain, add the web rules:
+use the common `inet filter` table with `input` and `forward` chains:
 
 ```sh
 sudo nft add rule inet filter input tcp dport 80 accept
 sudo nft add rule inet filter input tcp dport 443 accept
+sudo nft add rule inet filter forward iifname "docker0" accept
+sudo nft add rule inet filter forward oifname "docker0" accept
+sudo nft add rule inet filter forward iifname "br-*" accept
+sudo nft add rule inet filter forward oifname "br-*" accept
 ```
 
 Persist them in `/etc/nftables.conf` (place them before any drop/reject rule)
@@ -154,6 +158,26 @@ sudo systemctl reload nftables
 
 Do not expose PostgreSQL or internal service ports. Also verify the OVH
 firewall/security group allows TCP `22`, `80`, and `443`.
+
+### Docker DNS troubleshooting
+
+If Docker builds fail with `lookup proxy.golang.org ... i/o timeout`, configure
+Docker to use reachable DNS servers:
+
+```sh
+sudo tee /etc/docker/daemon.json >/dev/null <<'EOF'
+{
+  "dns": ["1.1.1.1", "8.8.8.8"]
+}
+EOF
+sudo systemctl restart docker
+```
+
+Then retry the deployment script. Test with:
+
+```sh
+docker run --rm alpine nslookup proxy.golang.org
+```
 
 ## Deploy
 

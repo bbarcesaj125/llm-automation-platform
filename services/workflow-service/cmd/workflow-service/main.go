@@ -51,7 +51,7 @@ func main() {
 
 	store := repository.NewPostgres(pool)
 	svc := service.New(store)
-	apiHandler := workflowapi.NewHandler(svc, logger)
+	apiHandler := workflowapi.NewHandler(svc, logger, cfg.MaxRequestBodyBytes)
 
 	ready := func(ctx context.Context) error {
 		pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)

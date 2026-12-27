@@ -16,15 +16,23 @@ import (
 	"github.com/bbarcesaj125/llm-automation-platform/services/workflow-service/internal/service"
 )
 
-const maxRequestBodyBytes = 1 << 20
+const defaultMaxRequestBodyBytes = 10 << 20
 
 type Handler struct {
-	service *service.Service
-	logger  *slog.Logger
+	service             *service.Service
+	logger              *slog.Logger
+	maxRequestBodyBytes int64
 }
 
-func NewHandler(svc *service.Service, logger *slog.Logger) *Handler {
-	return &Handler{service: svc, logger: logger}
+func NewHandler(svc *service.Service, logger *slog.Logger, maxRequestBodyBytes int64) *Handler {
+	if maxRequestBodyBytes <= 0 {
+		maxRequestBodyBytes = defaultMaxRequestBodyBytes
+	}
+	return &Handler{
+		service:             svc,
+		logger:              logger,
+		maxRequestBodyBytes: maxRequestBodyBytes,
+	}
 }
 
 func (h *Handler) Register(mux *http.ServeMux) {
@@ -84,7 +92,7 @@ func (h *Handler) createRun(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var request createRunRequest
-	if err := decodeJSON(w, r, &request); err != nil {
+	if err := decodeJSON(w, r, h.maxRequestBodyBytes, &request); err != nil {
 		h.writeDecodeError(w, r, operation, err)
 		return
 	}
@@ -121,7 +129,7 @@ func (h *Handler) updateState(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var patch map[string]json.RawMessage
-	if err := decodeJSON(w, r, &patch); err != nil {
+	if err := decodeJSON(w, r, h.maxRequestBodyBytes, &patch); err != nil {
 		h.writeDecodeError(w, r, operation, err)
 		return
 	}
@@ -142,7 +150,7 @@ func (h *Handler) transitionStatus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var request transitionStatusRequest
-	if err := decodeJSON(w, r, &request); err != nil {
+	if err := decodeJSON(w, r, h.maxRequestBodyBytes, &request); err != nil {
 		h.writeDecodeError(w, r, operation, err)
 		return
 	}
@@ -233,7 +241,7 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, operation s
 	httpserver.WriteError(w, status, code, message, retryable)
 }
 
-func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
+func decodeJSON(w http.ResponseWriter, r *http.Request, maxRequestBodyBytes int64, dst any) error {
 	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()

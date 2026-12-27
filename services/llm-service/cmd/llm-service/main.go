@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/bbarcesaj125/llm-automation-platform/internal/platform/httpserver"
 	"github.com/bbarcesaj125/llm-automation-platform/internal/platform/logging"
@@ -38,7 +39,9 @@ func main() {
 	)
 
 	handler := httpserver.NewHandlerWithRoutes("llm-service", logger, nil, apiHandler.Register)
-	if err := httpserver.Run(ctx, cfg.HTTPAddr, handler, logger); err != nil {
+	options := httpserver.DefaultOptions()
+	options.WriteTimeout = cfg.LLMTimeout + 10*time.Second
+	if err := httpserver.RunWithOptions(ctx, cfg.HTTPAddr, handler, logger, options); err != nil {
 		logger.Error("http server stopped with error", "error", err)
 		os.Exit(1)
 	}

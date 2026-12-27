@@ -54,10 +54,12 @@ func (s *stubStore) TransitionStatus(ctx context.Context, id uuid.UUID, next dom
 	return s.transitionFunc(ctx, id, next)
 }
 
+const testMaxRequestBodyBytes = 1 << 20
+
 func newTestHandler(store service.Store) http.Handler {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	svc := service.New(store)
-	handler := NewHandler(svc, logger)
+	handler := NewHandler(svc, logger, testMaxRequestBodyBytes)
 	return httpserver.NewHandlerWithRoutes("workflow-service", logger, nil, handler.Register)
 }
 
@@ -253,7 +255,7 @@ func TestUpdateStateTooLarge(t *testing.T) {
 	runID := uuid.New()
 	handler := newTestHandler(&stubStore{})
 
-	largeBody := `{"articles":"` + strings.Repeat("a", maxRequestBodyBytes) + `"}`
+	largeBody := `{"articles":"` + strings.Repeat("a", testMaxRequestBodyBytes) + `"}`
 	req := httptest.NewRequest(http.MethodPatch, "/v1/runs/"+runID.String()+"/state", strings.NewReader(largeBody))
 	req.Header.Set(httpserver.RunIDHeader, runID.String())
 	req.Header.Set(httpserver.StepIDHeader, "persist-articles")

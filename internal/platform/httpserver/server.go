@@ -9,15 +9,36 @@ import (
 	"time"
 )
 
-// Run starts an HTTP server and shuts it down gracefully when ctx is canceled.
-func Run(ctx context.Context, addr string, handler http.Handler, logger *slog.Logger) error {
-	server := &http.Server{
-		Addr:              addr,
-		Handler:           handler,
+type ServerOptions struct {
+	ReadHeaderTimeout time.Duration
+	ReadTimeout       time.Duration
+	WriteTimeout      time.Duration
+	IdleTimeout       time.Duration
+}
+
+func DefaultOptions() ServerOptions {
+	return ServerOptions{
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       60 * time.Second,
+	}
+}
+
+// Run starts an HTTP server with default timeouts and shuts it down gracefully when ctx is canceled.
+func Run(ctx context.Context, addr string, handler http.Handler, logger *slog.Logger) error {
+	return RunWithOptions(ctx, addr, handler, logger, DefaultOptions())
+}
+
+// RunWithOptions starts an HTTP server with explicit timeouts and graceful shutdown.
+func RunWithOptions(ctx context.Context, addr string, handler http.Handler, logger *slog.Logger, options ServerOptions) error {
+	server := &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: options.ReadHeaderTimeout,
+		ReadTimeout:       options.ReadTimeout,
+		WriteTimeout:      options.WriteTimeout,
+		IdleTimeout:       options.IdleTimeout,
 	}
 
 	errCh := make(chan error, 1)

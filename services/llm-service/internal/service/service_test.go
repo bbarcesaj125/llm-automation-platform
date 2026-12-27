@@ -73,6 +73,33 @@ func TestRankArticlesSuccess(t *testing.T) {
 	}
 }
 
+func TestRankArticlesUsesPromptAliasesAndMapsBack(t *testing.T) {
+	articles := []domain.Article{
+		{ID: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", Title: "First"},
+		{ID: "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210", Title: "Second"},
+	}
+	provider := &fakeProvider{response: GenerateResponse{
+		Content:  `{"rankings":[{"article_id":"a1","score":80,"reason":"Relevant"},{"article_id":"a2","score":60,"reason":"Also relevant"}]}`,
+		Provider: "openrouter",
+		Model:    "test-model",
+	}}
+	svc := New(provider, &fakePromptLoader{prompt: "prompt"})
+
+	result, _, err := svc.RankArticles(context.Background(), articles, "v1")
+	if err != nil {
+		t.Fatalf("RankArticles returned error: %v", err)
+	}
+	if strings.Contains(provider.request.UserPrompt, articles[0].ID) {
+		t.Fatalf("provider prompt should use short aliases, got: %s", provider.request.UserPrompt)
+	}
+	if !strings.Contains(provider.request.UserPrompt, `"id":"a1"`) {
+		t.Fatalf("provider prompt missing alias id: %s", provider.request.UserPrompt)
+	}
+	if result.Rankings[0].ArticleID != articles[0].ID || result.Rankings[1].ArticleID != articles[1].ID {
+		t.Fatalf("rankings did not map back to real IDs: %+v", result.Rankings)
+	}
+}
+
 func TestRankArticlesInvalidOutput(t *testing.T) {
 	tests := []struct {
 		name    string

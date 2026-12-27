@@ -17,8 +17,10 @@ Required configuration:
 
 - `FEED_URLS`: comma-separated RSS/Atom feed URLs
 - `NEWSLETTER_TITLE`: optional newsletter title
+- `MAX_CANDIDATE_ARTICLES`: articles sent to ranking per run (default 30)
 - `MAX_ARTICLES`: number of top-ranked articles to summarize (default 5)
 - `SERVICE_RETRY_ATTEMPTS`: total attempts per service call (default 3)
+- `SERVICE_REQUEST_TIMEOUT_MS`: per-request HTTP timeout for service calls (default 90000)
 
 Service URLs come from environment variables (`WORKFLOW_SERVICE_URL`,
 `FETCH_SERVICE_URL`, `LLM_SERVICE_URL`, `NEWSLETTER_SERVICE_URL`).

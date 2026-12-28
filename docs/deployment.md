@@ -116,7 +116,21 @@ POSTGRES_DB=automation
 OPENROUTER_API_KEY=<OpenRouter key>
 LLM_MODEL=~deepseek/deepseek-flash-latest
 FEED_URLS=<comma-separated feeds>
+NEWSLETTER_TO=<comma-separated recipient emails>
+
+# Outlook/Hotmail SMTP delivery
+SMTP_HOST=smtp-mail.outlook.com
+SMTP_PORT=587
+SMTP_TLS_MODE=starttls
+SMTP_USERNAME=<send-from email address>
+SMTP_PASSWORD=<SMTP/app password>
+SMTP_FROM=<send-from email address>
+SMTP_TIMEOUT=30s
 ```
+
+For Outlook/Hotmail, use the account email as `SMTP_USERNAME`/`SMTP_FROM`
+and an app password if your Microsoft account requires one. Never commit the
+password.
 
 Create the allowed SSO email list:
 

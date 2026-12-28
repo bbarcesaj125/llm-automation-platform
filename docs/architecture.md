@@ -96,6 +96,7 @@ Responsibilities:
 - deterministic formatting
 - output validation
 - safe escaping/sanitization of untrusted content
+- email delivery through the configured SMTP provider
 
 Do not create separate services for ranking, prompts, articles, agents, etc.
 unless a concrete requirement creates a meaningful independent boundary.

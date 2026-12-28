@@ -38,7 +38,10 @@ make check
   a shared retry subflow.
 - The latest rendered newsletter is available behind SSO at
   `/v1/newsletter/latest`.
-- Set `FEED_URLS` in `infra/.env` before triggering the workflow from Node-RED.
+- Email delivery is handled by `newsletter-service` using configurable SMTP
+  credentials.
+- Set `FEED_URLS`, `NEWSLETTER_TO`, and SMTP settings in `infra/.env` before
+  triggering the workflow from Node-RED.
 
 ## Commands
 

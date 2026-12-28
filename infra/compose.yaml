@@ -99,6 +99,13 @@ services:
     environment:
       HTTP_ADDR: ":8083"
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      SMTP_HOST: ${SMTP_HOST:-smtp-mail.outlook.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_TLS_MODE: ${SMTP_TLS_MODE:-starttls}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_TIMEOUT: ${SMTP_TIMEOUT:-30s}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8083/healthz >/dev/null 2>&1"]
       interval: 10s
@@ -121,6 +128,7 @@ services:
       LLM_SERVICE_URL: http://llm-service:8082
       NEWSLETTER_SERVICE_URL: http://newsletter-service:8083
       FEED_URLS: ${FEED_URLS:-}
+      NEWSLETTER_TO: ${NEWSLETTER_TO:-}
       NEWSLETTER_TITLE: ${NEWSLETTER_TITLE:-Weekly Newsletter}
       MAX_CANDIDATE_ARTICLES: ${MAX_CANDIDATE_ARTICLES:-30}
       MAX_ARTICLES: ${MAX_ARTICLES:-5}

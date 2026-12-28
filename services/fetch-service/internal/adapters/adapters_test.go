@@ -262,6 +262,42 @@ func TestArticleIDNormalizesSchemeAndTracking(t *testing.T) {
 	}
 }
 
+func TestExtractArticleText(t *testing.T) {
+	page := `<html><body><nav>Navigation</nav><article><h1>Title</h1><p>First paragraph of the article.</p><script>bad()</script><p>Second paragraph with more detail.</p></article><footer>Footer</footer></body></html>`
+	text, err := ExtractArticleText([]byte(page))
+	if err != nil {
+		t.Fatalf("ExtractArticleText returned error: %v", err)
+	}
+	if !strings.Contains(text, "First paragraph of the article.") || !strings.Contains(text, "Second paragraph with more detail.") {
+		t.Fatalf("text = %q", text)
+	}
+	if strings.Contains(text, "Navigation") || strings.Contains(text, "Footer") || strings.Contains(text, "bad()") {
+		t.Fatalf("noisy content leaked: %q", text)
+	}
+}
+
+func TestFetchHNDiscussion(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":123,"children":[
+			{"id":1,"text":"<p>First top comment</p>","children":[{"id":2,"text":"A reply comment","children":[]}]},
+			{"id":3,"text":"","children":[]}
+		]}`))
+	}))
+	defer server.Close()
+
+	fetcher := NewFetcher(time.Second, 0)
+	fetcher.allowPrivate = true
+	fetcher.hnItemURLPrefix = server.URL + "/items/"
+	excerpt, err := fetcher.FetchHNDiscussion(context.Background(), "123")
+	if err != nil {
+		t.Fatalf("FetchHNDiscussion returned error: %v", err)
+	}
+	if !strings.Contains(excerpt, "First top comment") || !strings.Contains(excerpt, "A reply comment") {
+		t.Fatalf("excerpt = %q", excerpt)
+	}
+}
+
 func hasCode(err error, code string) bool {
 	appErr := asError(err)
 	return appErr != nil && appErr.Code == code

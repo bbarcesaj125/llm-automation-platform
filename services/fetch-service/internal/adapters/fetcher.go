@@ -32,6 +32,7 @@ type Fetcher struct {
 	maxResponseBytes int64
 	allowPrivate     bool // test-only override
 	hnSearchURL      string
+	hnItemURLPrefix  string
 	lobstersHottest  string
 	lobstersNewest   string
 }
@@ -43,6 +44,7 @@ func NewFetcher(timeout time.Duration, maxResponseBytes int64) *Fetcher {
 	fetcher := &Fetcher{
 		maxResponseBytes: maxResponseBytes,
 		hnSearchURL:      "https://hn.algolia.com/api/v1/search",
+		hnItemURLPrefix:  "https://hn.algolia.com/api/v1/items/",
 		lobstersHottest:  "https://lobste.rs/hottest.json",
 		lobstersNewest:   "https://lobste.rs/newest.json",
 	}

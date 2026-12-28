@@ -66,6 +66,33 @@ paths:
           $ref: '#/components/responses/BadGateway'
         '504':
           $ref: '#/components/responses/GatewayTimeout'
+  /v1/enrich-articles:
+    post:
+      operationId: enrichArticles
+      summary: Best-effort article content and HN discussion enrichment
+      description: Fetches article pages only when existing content is sparse and extracts Hacker News comment excerpts only when a substantial discussion exists. Per-article enrichment failures are non-fatal.
+      parameters:
+        - $ref: '#/components/parameters/RunIDHeader'
+        - $ref: '#/components/parameters/StepIDHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnrichRequest'
+      responses:
+        '200':
+          description: Enriched articles
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrichResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
 components:
   parameters:
     RunIDHeader:
@@ -170,12 +197,9 @@ components:
             $ref: '#/components/schemas/Source'
     Article:
       type: object
+      additionalProperties: false
       required:
         - id
-        - title
-        - url
-        - source
-        - content
       properties:
         id:
           type: string
@@ -209,6 +233,45 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Article'
+    EnrichRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - articles
+      properties:
+        articles:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/Article'
+    EnrichedArticle:
+      type: object
+      required:
+        - id
+        - content
+        - content_enriched
+        - discussion_enriched
+      properties:
+        id:
+          type: string
+        content:
+          type: string
+        discussion_excerpt:
+          type: string
+        content_enriched:
+          type: boolean
+        discussion_enriched:
+          type: boolean
+    EnrichResponse:
+      type: object
+      required:
+        - articles
+      properties:
+        articles:
+          type: array
+          items:
+            $ref: '#/components/schemas/EnrichedArticle'
     ErrorResponse:
       type: object
       required:

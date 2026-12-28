@@ -11,14 +11,15 @@ type Source struct {
 }
 
 type Article struct {
-	ID            string
-	Title         string
-	URL           string
-	Source        string
-	DiscussionURL string
-	PublishedAt   *time.Time
-	Content       string
-	Points        int
-	Comments      int
-	Tags          []string
+	ID                string
+	Title             string
+	URL               string
+	Source            string
+	DiscussionURL     string
+	PublishedAt       *time.Time
+	Content           string
+	DiscussionExcerpt string
+	Points            int
+	Comments          int
+	Tags              []string
 }

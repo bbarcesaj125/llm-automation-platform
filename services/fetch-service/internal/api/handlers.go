@@ -26,6 +26,7 @@ func NewHandler(svc *service.Service, logger *slog.Logger) *Handler {
 
 func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/fetch", h.fetch)
+	mux.HandleFunc("POST /v1/enrich-articles", h.enrichArticles)
 }
 
 type sourceInput struct {
@@ -55,6 +56,22 @@ type articleResponse struct {
 
 type fetchResponse struct {
 	Articles []articleResponse `json:"articles"`
+}
+
+type enrichRequest struct {
+	Articles []articleResponse `json:"articles"`
+}
+
+type enrichedArticleResponse struct {
+	ID                 string `json:"id"`
+	Content            string `json:"content"`
+	DiscussionExcerpt  string `json:"discussion_excerpt,omitempty"`
+	ContentEnriched    bool   `json:"content_enriched"`
+	DiscussionEnriched bool   `json:"discussion_enriched"`
+}
+
+type enrichResponse struct {
+	Articles []enrichedArticleResponse `json:"articles"`
 }
 
 func (h *Handler) fetch(w http.ResponseWriter, r *http.Request) {
@@ -103,6 +120,59 @@ func (h *Handler) fetch(w http.ResponseWriter, r *http.Request) {
 	httpserver.WriteJSON(w, http.StatusOK, fetchResponse{Articles: response})
 }
 
+func (h *Handler) enrichArticles(w http.ResponseWriter, r *http.Request) {
+	const operation = "enrich_articles"
+
+	if _, ok := h.requireCorrelation(w, r, operation); !ok {
+		return
+	}
+	var request enrichRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		h.writeDecodeError(w, r, operation, err)
+		return
+	}
+	articles := make([]domain.Article, 0, len(request.Articles))
+	for _, article := range request.Articles {
+		articles = append(articles, domain.Article{
+			ID:            article.ID,
+			Title:         article.Title,
+			URL:           article.URL,
+			Source:        article.Source,
+			DiscussionURL: article.DiscussionURL,
+			PublishedAt:   article.PublishedAt,
+			Content:       article.Content,
+			Points:        article.Points,
+			Comments:      article.Comments,
+			Tags:          article.Tags,
+		})
+	}
+	enriched, err := h.service.Enrich(r.Context(), articles)
+	if err != nil {
+		h.writeServiceError(w, r, operation, err)
+		return
+	}
+	response := make([]enrichedArticleResponse, 0, len(enriched))
+	for _, article := range enriched {
+		response = append(response, enrichedArticleResponse{
+			ID:                 article.ID,
+			Content:            article.Content,
+			DiscussionExcerpt:  article.DiscussionExcerpt,
+			ContentEnriched:    article.Content != "" && article.Content != originalContent(articles, article.ID),
+			DiscussionEnriched: article.DiscussionExcerpt != "",
+		})
+	}
+	httpserver.WriteJSON(w, http.StatusOK, enrichResponse{Articles: response})
+}
+
+func originalContent(articles []domain.Article, id string) string {
+	for _, article := range articles {
+		if article.ID == id {
+			return article.Content
+		}
+	}
+	return ""
+}
+
 func (h *Handler) requireCorrelation(w http.ResponseWriter, r *http.Request, operation string) (httpserver.Correlation, bool) {
 	correlation := httpserver.CorrelationFromContext(r.Context())
 	if validationErr := httpserver.ValidateCorrelation(correlation, true); validationErr != nil {
@@ -135,7 +205,7 @@ func statusForErrorCode(code string) int {
 		return http.StatusBadRequest
 	case "fetch_timeout":
 		return http.StatusGatewayTimeout
-	case "fetch_invalid_feed", "fetch_invalid_response", "fetch_upstream_error", "fetch_failed", "fetch_response_too_large", "fetch_network_error":
+	case "fetch_invalid_feed", "fetch_invalid_response", "fetch_upstream_error", "fetch_failed", "fetch_response_too_large", "fetch_network_error", "enrich_failed":
 		return http.StatusBadGateway
 	default:
 		return http.StatusInternalServerError

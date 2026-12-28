@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"net/url"
 	"strings"
+	"sync"
 
 	"github.com/bbarcesaj125/llm-automation-platform/services/fetch-service/internal/domain"
 )
@@ -16,6 +18,13 @@ const (
 	defaultHNLimit       = 25
 	defaultLobstersLimit = 25
 	defaultRSSLimit      = 20
+
+	maxEnrichArticles        = 20
+	enrichMinContentRunes    = 500
+	enrichMinComments        = 10
+	enrichMaxContentRunes    = 6000
+	enrichMaxDiscussionRunes = 4000
+	enrichWorkers            = 4
 )
 
 type Error struct {
@@ -36,6 +45,8 @@ type Fetcher interface {
 	FetchRSS(ctx context.Context, feedURL string) ([]domain.Article, error)
 	FetchHN(ctx context.Context, days, minPoints, limit int) ([]domain.Article, error)
 	FetchLobsters(ctx context.Context, days, limit int) ([]domain.Article, error)
+	FetchPageText(ctx context.Context, pageURL string) (string, error)
+	FetchHNDiscussion(ctx context.Context, itemID string) (string, error)
 }
 
 type Service struct {
@@ -71,6 +82,102 @@ func (s *Service) Fetch(ctx context.Context, sources []domain.Source) ([]domain.
 		}
 	}
 	return articles, nil
+}
+
+// Enrich enriches selected articles with extracted page content and HN
+// discussion excerpts. Enrichment failures are best-effort per article.
+func (s *Service) Enrich(ctx context.Context, articles []domain.Article) ([]domain.Article, error) {
+	if len(articles) == 0 {
+		return nil, NewError("invalid_request", "articles must contain at least one article", false)
+	}
+	if len(articles) > maxEnrichArticles {
+		return nil, NewError("invalid_request", "articles must contain at most 20 articles", false)
+	}
+
+	results := make([]domain.Article, len(articles))
+	var waitGroup sync.WaitGroup
+	semaphore := make(chan struct{}, enrichWorkers)
+	for i := range articles {
+		waitGroup.Add(1)
+		go func(index int) {
+			defer waitGroup.Done()
+			select {
+			case semaphore <- struct{}{}:
+				defer func() { <-semaphore }()
+			case <-ctx.Done():
+				results[index] = articles[index]
+				return
+			}
+			results[index] = s.enrichArticle(ctx, articles[index])
+		}(i)
+	}
+	waitGroup.Wait()
+	return results, nil
+}
+
+func (s *Service) enrichArticle(ctx context.Context, article domain.Article) domain.Article {
+	enriched := article
+	enriched.DiscussionExcerpt = ""
+
+	content := strings.TrimSpace(article.Content)
+	if article.URL != "" && needsPageContent(content) {
+		if text, err := s.fetcher.FetchPageText(ctx, article.URL); err == nil {
+			text = strings.TrimSpace(text)
+			if len([]rune(text)) >= 200 && len(text) > len(content) {
+				enriched.Content = truncateRunes(text, enrichMaxContentRunes)
+			}
+		}
+	}
+
+	if itemID, ok := hnItemID(article.DiscussionURL); ok && article.Comments >= enrichMinComments {
+		if excerpt, err := s.fetcher.FetchHNDiscussion(ctx, itemID); err == nil {
+			excerpt = strings.TrimSpace(excerpt)
+			if excerpt != "" {
+				enriched.DiscussionExcerpt = truncateRunes(excerpt, enrichMaxDiscussionRunes)
+			}
+		}
+	}
+	return enriched
+}
+
+func needsPageContent(content string) bool {
+	if content == "" {
+		return true
+	}
+	lower := strings.ToLower(strings.TrimSpace(content))
+	if lower == "comments" {
+		return true
+	}
+	return len([]rune(content)) < enrichMinContentRunes
+}
+
+func hnItemID(discussionURL string) (string, bool) {
+	parsed, err := url.Parse(strings.TrimSpace(discussionURL))
+	if err != nil {
+		return "", false
+	}
+	host := strings.ToLower(parsed.Hostname())
+	if host != "news.ycombinator.com" || parsed.Path != "/item" {
+		return "", false
+	}
+	id := strings.TrimSpace(parsed.Query().Get("id"))
+	if id == "" {
+		return "", false
+	}
+	for _, r := range id {
+		if r < '0' || r > '9' {
+			return "", false
+		}
+	}
+	return id, true
+}
+
+func truncateRunes(value string, limit int) string {
+	runes := []rune(value)
+	if len(runes) <= limit {
+		return value
+	}
+	return string(runes[:limit])
 }
 
 func (s *Service) fetchSource(ctx context.Context, source domain.Source) ([]domain.Article, error) {

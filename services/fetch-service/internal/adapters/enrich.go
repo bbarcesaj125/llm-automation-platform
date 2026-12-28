@@ -1,0 +1,251 @@
+package adapters
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"strings"
+
+	"golang.org/x/net/html"
+
+	"github.com/bbarcesaj125/llm-automation-platform/services/fetch-service/internal/service"
+)
+
+const (
+	maxExtractedPageRunes = 12000
+	maxHNCommentCount     = 15
+	maxHNCommentChars     = 5000
+)
+
+func (f *Fetcher) FetchPageText(ctx context.Context, pageURL string) (string, error) {
+	parsedURL, err := url.Parse(strings.TrimSpace(pageURL))
+	if err != nil {
+		return "", service.NewError("invalid_feed_url", "invalid page url", false)
+	}
+	if err := f.validateURL(parsedURL); err != nil {
+		return "", service.NewError("invalid_feed_url", "page url is not allowed", false)
+	}
+	payload, err := f.get(ctx, parsedURL.String(), "text/html, application/xhtml+xml;q=0.9, */*;q=0.8")
+	if err != nil {
+		return "", err
+	}
+	text, err := ExtractArticleText(payload)
+	if err != nil {
+		return "", service.NewError("fetch_invalid_response", "page could not be parsed", false)
+	}
+	return text, nil
+}
+
+type hnItem struct {
+	ID       int      `json:"id"`
+	Text     string   `json:"text"`
+	Children []hnItem `json:"children"`
+}
+
+func (f *Fetcher) FetchHNDiscussion(ctx context.Context, itemID string) (string, error) {
+	payload, err := f.get(ctx, f.hnItemURLPrefix+url.PathEscape(itemID), "application/json")
+	if err != nil {
+		return "", err
+	}
+	var item hnItem
+	if err := json.Unmarshal(payload, &item); err != nil {
+		return "", service.NewError("fetch_invalid_response", "Hacker News discussion could not be parsed", false)
+	}
+	comments := make([]string, 0, maxHNCommentCount)
+	remaining := maxHNCommentChars
+	collectHNComments(item.Children, &comments, &remaining)
+	return strings.Join(comments, "\n\n"), nil
+}
+
+func collectHNComments(nodes []hnItem, comments *[]string, remaining *int) {
+	for _, node := range nodes {
+		if len(*comments) >= maxHNCommentCount || *remaining <= 0 {
+			return
+		}
+		text := cleanText(node.Text)
+		if text != "" {
+			limit := 700
+			runes := []rune(text)
+			if len(runes) > limit {
+				runes = runes[:limit]
+			}
+			text = string(runes)
+			*comments = append(*comments, text)
+			*remaining -= len(runes)
+		}
+		collectHNComments(node.Children, comments, remaining)
+	}
+}
+
+var skipHTMLTags = map[string]struct{}{
+	"script":   {},
+	"style":    {},
+	"noscript": {},
+	"svg":      {},
+	"iframe":   {},
+	"nav":      {},
+	"header":   {},
+	"footer":   {},
+	"aside":    {},
+	"form":     {},
+	"button":   {},
+	"select":   {},
+	"textarea": {},
+	"dialog":   {},
+}
+
+var blockHTMLTags = map[string]struct{}{
+	"p":          {},
+	"h1":         {},
+	"h2":         {},
+	"h3":         {},
+	"h4":         {},
+	"h5":         {},
+	"h6":         {},
+	"li":         {},
+	"pre":        {},
+	"blockquote": {},
+	"figcaption": {},
+}
+
+var noisyClassTokens = []string{
+	"advert",
+	"cookie",
+	"footer",
+	"header",
+	"nav",
+	"newsletter",
+	"promo",
+	"related",
+	"share",
+	"sidebar",
+	"social",
+}
+
+func ExtractArticleText(payload []byte) (string, error) {
+	document, err := html.Parse(bytes.NewReader(payload))
+	if err != nil {
+		return "", fmt.Errorf("parse html: %w", err)
+	}
+
+	candidates := make([]*html.Node, 0, 2)
+	findContentCandidates(document, &candidates)
+	best := bestTextNode(candidates)
+	if best == nil {
+		best = findBody(document)
+	}
+	if best == nil {
+		best = document
+	}
+
+	var blocks []string
+	collectBlocks(best, &blocks)
+	text := strings.Join(blocks, "\n\n")
+	if strings.TrimSpace(text) == "" {
+		text = rawText(best)
+	}
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return "", fmt.Errorf("no article text found")
+	}
+	return truncateRunes(text, maxExtractedPageRunes), nil
+}
+
+func findContentCandidates(node *html.Node, candidates *[]*html.Node) {
+	if node.Type == html.ElementNode {
+		tag := strings.ToLower(node.Data)
+		if tag == "article" || tag == "main" {
+			*candidates = append(*candidates, node)
+		}
+	}
+	for child := node.FirstChild; child != nil; child = child.NextSibling {
+		findContentCandidates(child, candidates)
+	}
+}
+
+func bestTextNode(nodes []*html.Node) *html.Node {
+	var best *html.Node
+	bestLen := 0
+	for _, node := range nodes {
+		length := len(rawText(node))
+		if length > bestLen {
+			best = node
+			bestLen = length
+		}
+	}
+	if bestLen < 200 {
+		return nil
+	}
+	return best
+}
+
+func findBody(node *html.Node) *html.Node {
+	if node.Type == html.ElementNode && strings.ToLower(node.Data) == "body" {
+		return node
+	}
+	for child := node.FirstChild; child != nil; child = child.NextSibling {
+		if found := findBody(child); found != nil {
+			return found
+		}
+	}
+	return nil
+}
+
+func collectBlocks(node *html.Node, blocks *[]string) {
+	if node.Type == html.ElementNode {
+		tag := strings.ToLower(node.Data)
+		if _, skip := skipHTMLTags[tag]; skip || noisyNode(node) {
+			return
+		}
+		if _, block := blockHTMLTags[tag]; block {
+			text := rawText(node)
+			if text != "" {
+				*blocks = append(*blocks, text)
+			}
+			return
+		}
+	}
+	for child := node.FirstChild; child != nil; child = child.NextSibling {
+		collectBlocks(child, blocks)
+	}
+}
+
+func rawText(node *html.Node) string {
+	var builder strings.Builder
+	var walk func(*html.Node)
+	walk = func(current *html.Node) {
+		if current.Type == html.ElementNode {
+			tag := strings.ToLower(current.Data)
+			if _, skip := skipHTMLTags[tag]; skip || noisyNode(current) {
+				return
+			}
+		}
+		if current.Type == html.TextNode {
+			builder.WriteString(current.Data)
+			builder.WriteByte(' ')
+		}
+		for child := current.FirstChild; child != nil; child = child.NextSibling {
+			walk(child)
+		}
+	}
+	walk(node)
+	return strings.Join(strings.Fields(builder.String()), " ")
+}
+
+func noisyNode(node *html.Node) bool {
+	for _, attr := range node.Attr {
+		key := strings.ToLower(attr.Key)
+		if key != "class" && key != "id" {
+			continue
+		}
+		value := strings.ToLower(attr.Val)
+		for _, token := range noisyClassTokens {
+			if strings.Contains(value, token) {
+				return true
+			}
+		}
+	}
+	return false
+}

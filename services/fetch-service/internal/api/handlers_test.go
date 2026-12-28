@@ -44,6 +44,14 @@ func (s *stubFetcher) FetchLobsters(context.Context, int, int) ([]domain.Article
 	return s.articles, nil
 }
 
+func (s *stubFetcher) FetchPageText(context.Context, string) (string, error) {
+	return "", nil
+}
+
+func (s *stubFetcher) FetchHNDiscussion(context.Context, string) (string, error) {
+	return "", nil
+}
+
 func newTestHandler(fetcher service.Fetcher) http.Handler {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	svc := service.New(fetcher)

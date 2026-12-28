@@ -24,7 +24,7 @@
     "crontab": "",
     "once": false,
     "onceDelay": 0.1,
-    "topic": "",
+    "topic": "manual",
     "payload": "",
     "payloadType": "date",
     "x": 120,
@@ -40,7 +40,7 @@
     "type": "function",
     "z": "1000000000000001",
     "name": "Init Run",
-    "func": "const feedURLs = (env.get(\"FEED_URLS\") || \"\").split(\",\").map((s) => s.trim()).filter(Boolean);\nif (feedURLs.length === 0) {\n    node.error(\"FEED_URLS must configure at least one RSS/Atom feed URL\");\n    return null;\n}\nconst triggerId = Date.now().toString(36) + \"-\" + Math.random().toString(36).slice(2, 8);\nmsg.workflow = {\n    runId: null,\n    feedURLs,\n    title: env.get(\"NEWSLETTER_TITLE\") || \"Weekly Newsletter\",\n    currentStep: \"create-run\"\n};\nmsg.method = \"POST\";\nmsg.url = env.get(\"WORKFLOW_SERVICE_URL\") + \"/v1/runs\";\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"X-Step-ID\": \"create-run\",\n    \"Idempotency-Key\": \"newsletter-\" + triggerId\n};\nmsg.payload = { workflow_id: \"newsletter\" };\nreturn msg;",
+    "func": "const feedURLs = (env.get(\"FEED_URLS\") || \"\").split(\",\").map((s) => s.trim()).filter(Boolean);\nif (feedURLs.length === 0) {\n    node.error(\"FEED_URLS must configure at least one RSS/Atom feed URL\");\n    return null;\n}\nconst isScheduled = msg.topic === \"scheduled\";\nlet triggerId;\nif (isScheduled) {\n    const slot = new Date().toISOString().slice(0, 13).replace(/[^0-9T]/g, \"\");\n    triggerId = \"schedule-\" + slot;\n} else {\n    triggerId = \"manual-\" + Date.now().toString(36) + \"-\" + Math.random().toString(36).slice(2, 8);\n}\nmsg.workflow = {\n    runId: null,\n    feedURLs,\n    title: env.get(\"NEWSLETTER_TITLE\") || \"Weekly Newsletter\",\n    currentStep: \"create-run\"\n};\nmsg.method = \"POST\";\nmsg.url = env.get(\"WORKFLOW_SERVICE_URL\") + \"/v1/runs\";\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"X-Step-ID\": \"create-run\",\n    \"Idempotency-Key\": \"newsletter-\" + triggerId\n};\nmsg.payload = { workflow_id: \"newsletter\" };\nreturn msg;",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
@@ -660,6 +660,35 @@
     "wires": [
       [
         "2000000000000002"
+      ]
+    ]
+  },
+  {
+    "id": "300000000000001d",
+    "type": "inject",
+    "z": "1000000000000001",
+    "name": "Scheduled Newsletter",
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "repeat": "cron",
+    "crontab": "0 8 * * 1",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "scheduled",
+    "payload": "",
+    "payloadType": "date",
+    "x": 130,
+    "y": 140,
+    "wires": [
+      [
+        "3000000000000002"
       ]
     ]
   }

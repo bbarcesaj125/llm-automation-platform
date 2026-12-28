@@ -106,6 +106,7 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
       SMTP_TIMEOUT: ${SMTP_TIMEOUT:-30s}
+      NEWSLETTER_PREVIEW_URL: ${NEWSLETTER_PREVIEW_URL:-https://automation.youssef.here/v1/newsletter/latest}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8083/healthz >/dev/null 2>&1"]
       interval: 10s

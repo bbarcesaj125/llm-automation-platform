@@ -11,10 +11,17 @@ import (
 )
 
 type TemplateRenderer struct {
-	template *htmltemplate.Template
+	template   *htmltemplate.Template
+	previewURL string
 }
 
-func NewTemplateRenderer() (*TemplateRenderer, error) {
+type newsletterTemplateData struct {
+	Title      string
+	Sections   []domain.Section
+	PreviewURL string
+}
+
+func NewTemplateRenderer(previewURL string) (*TemplateRenderer, error) {
 	content, err := templates.Files.ReadFile("newsletter.html")
 	if err != nil {
 		return nil, fmt.Errorf("read newsletter template: %w", err)
@@ -23,7 +30,7 @@ func NewTemplateRenderer() (*TemplateRenderer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse newsletter template: %w", err)
 	}
-	return &TemplateRenderer{template: parsed}, nil
+	return &TemplateRenderer{template: parsed, previewURL: previewURL}, nil
 }
 
 func (r *TemplateRenderer) Render(ctx context.Context, newsletter domain.Newsletter) (string, error) {
@@ -31,7 +38,12 @@ func (r *TemplateRenderer) Render(ctx context.Context, newsletter domain.Newslet
 		return "", err
 	}
 	var buffer bytes.Buffer
-	if err := r.template.Execute(&buffer, newsletter); err != nil {
+	data := newsletterTemplateData{
+		Title:      newsletter.Title,
+		Sections:   newsletter.Sections,
+		PreviewURL: r.previewURL,
+	}
+	if err := r.template.Execute(&buffer, data); err != nil {
 		return "", fmt.Errorf("execute newsletter template: %w", err)
 	}
 	return buffer.String(), nil

@@ -2,16 +2,89 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="supported-color-schemes" content="light">
   <title>{{.Title}}</title>
 </head>
-<body>
-  <h1>{{.Title}}</h1>
-  {{range .Sections}}
-  <section>
-    <h2>{{.Title}}</h2>
-    <p>{{.Summary}}</p>
-    {{if .URL}}<p><a href="{{.URL}}">Read more</a></p>{{end}}
-  </section>
-  {{end}}
+<body bgcolor="#F5F0E6" style="margin:0;padding:0;background:#F5F0E6;color:#3F3A34;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-text-size-adjust:100%;">
+  <div style="display:none;font-size:1px;color:#F5F0E6;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;">
+    {{.Title}} from youssef.here
+  </div>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F5F0E6" style="background:#F5F0E6;">
+    <tr>
+      <td align="center" style="padding:32px 12px;">
+
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:640px;">
+          <tr>
+            <td align="center" style="padding:0 0 8px 0;">
+              <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:30px;line-height:1.1;font-weight:800;letter-spacing:-0.6px;color:#171717;">
+                <span style="color:#FF6B2C;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:700;">//</span>
+                youssef<span style="color:#FF6B2C;">.here</span>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding:0 0 12px 0;">
+              <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;line-height:1.4;letter-spacing:1.6px;text-transform:uppercase;color:#7A746A;">
+                {{.Title}}
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding:0 0 28px 0;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td width="48" height="4" bgcolor="#FF6B2C" style="width:48px;height:4px;background:#FF6B2C;border-radius:2px;font-size:0;line-height:0;">&nbsp;</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          {{range .Sections}}
+          <tr>
+            <td style="padding:0 0 18px 0;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" style="width:100%;background:#FFFFFF;border:2px solid #171717;border-radius:14px;box-shadow:5px 5px 0 #171717;">
+                <tr>
+                  <td style="padding:22px 22px 20px 22px;">
+                    <div style="width:28px;height:3px;background:#FF6B2C;border-radius:2px;margin:0 0 14px 0;font-size:0;line-height:0;">&nbsp;</div>
+                    <h2 style="margin:0 0 10px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:20px;line-height:1.3;font-weight:800;letter-spacing:-0.25px;color:#171717;">
+                      {{.Title}}
+                    </h2>
+                    <p style="margin:0 0 16px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;color:#3F3A34;">
+                      {{.Summary}}
+                    </p>
+                    {{if .URL}}
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td bgcolor="#FFD166" style="background:#FFD166;border:2px solid #171717;border-radius:999px;box-shadow:3px 3px 0 #171717;">
+                          <a href="{{.URL}}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:9px 18px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.2;font-weight:700;letter-spacing:0.4px;text-transform:uppercase;color:#171717;text-decoration:none;">
+                            Read article &rarr;
+                          </a>
+                        </td>
+                      </tr>
+                    </table>
+                    {{end}}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          {{end}}
+
+          <tr>
+            <td align="center" style="padding:8px 12px 0 12px;">
+              <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;line-height:1.6;letter-spacing:0.3px;color:#7A746A;">
+                Curated by <span style="color:#171717;font-weight:700;">youssef.here</span><br>
+                <a href="{{.PreviewURL}}" target="_blank" rel="noopener noreferrer" style="color:#FF6B2C;text-decoration:underline;">View latest online</a>
+              </div>
+            </td>
+          </tr>
+        </table>
+
+      </td>
+    </tr>
+  </table>
 </body>
 </html>

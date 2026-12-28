@@ -9,7 +9,7 @@ import (
 )
 
 func TestTemplateRendererEscapesAndIsDeterministic(t *testing.T) {
-	renderer, err := NewTemplateRenderer()
+	renderer, err := NewTemplateRenderer("https://automation.youssef.here/v1/newsletter/latest")
 	if err != nil {
 		t.Fatalf("NewTemplateRenderer returned error: %v", err)
 	}

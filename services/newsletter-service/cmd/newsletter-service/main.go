@@ -26,7 +26,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	renderer, err := adapters.NewTemplateRenderer()
+	renderer, err := adapters.NewTemplateRenderer(cfg.PreviewURL)
 	if err != nil {
 		logger.Error("init newsletter renderer", "error", err)
 		os.Exit(1)

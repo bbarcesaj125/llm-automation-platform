@@ -20,6 +20,7 @@ type Config struct {
 	SMTPPassword string
 	SMTPFrom     string
 	SMTPTimeout  time.Duration
+	PreviewURL   string
 }
 
 func Load() (Config, error) {
@@ -59,5 +60,6 @@ func Load() (Config, error) {
 		SMTPPassword: password,
 		SMTPFrom:     from,
 		SMTPTimeout:  timeout,
+		PreviewURL:   platformconfig.String("NEWSLETTER_PREVIEW_URL", "https://automation.youssef.here/v1/newsletter/latest"),
 	}, nil
 }

@@ -12,10 +12,11 @@ import (
 )
 
 const (
-	DefaultPromptVersion = "v1"
-	rankCapability       = "rank_articles"
-	summarizeCapability  = "summarize_articles"
-	maxPromptContentLen  = 4000
+	DefaultPromptVersion      = "v2"
+	rankCapability            = "rank_articles"
+	summarizeCapability       = "summarize_articles"
+	rankPromptContentLen      = 700
+	summarizePromptContentLen = 1800
 )
 
 type GenerateRequest struct {
@@ -74,7 +75,7 @@ func (s *Service) RankArticles(ctx context.Context, articles []domain.Article, p
 	if err := validateArticles(articles); err != nil {
 		return domain.RankResult{}, Metadata{}, err
 	}
-	userPrompt, aliases, err := buildUserPrompt(articles)
+	userPrompt, aliases, err := buildUserPrompt(articles, rankPromptContentLen)
 	if err != nil {
 		return domain.RankResult{}, Metadata{}, NewError("invalid_request", "failed to encode article input", false)
 	}
@@ -135,7 +136,7 @@ func (s *Service) SummarizeArticles(ctx context.Context, articles []domain.Artic
 	if err := validateArticles(articles); err != nil {
 		return domain.SummarizeResult{}, Metadata{}, err
 	}
-	userPrompt, aliases, err := buildUserPrompt(articles)
+	userPrompt, aliases, err := buildUserPrompt(articles, summarizePromptContentLen)
 	if err != nil {
 		return domain.SummarizeResult{}, Metadata{}, NewError("invalid_request", "failed to encode article input", false)
 	}
@@ -207,26 +208,34 @@ func (s *Service) generate(ctx context.Context, capability, version, userPrompt 
 }
 
 type promptArticle struct {
-	ID          string `json:"id"`
-	Title       string `json:"title,omitempty"`
-	URL         string `json:"url,omitempty"`
-	Source      string `json:"source,omitempty"`
-	PublishedAt string `json:"published_at,omitempty"`
-	Content     string `json:"content"`
+	ID            string   `json:"id"`
+	Title         string   `json:"title,omitempty"`
+	URL           string   `json:"url,omitempty"`
+	Source        string   `json:"source,omitempty"`
+	DiscussionURL string   `json:"discussion_url,omitempty"`
+	PublishedAt   string   `json:"published_at,omitempty"`
+	Content       string   `json:"content,omitempty"`
+	Points        int      `json:"points,omitempty"`
+	Comments      int      `json:"comments,omitempty"`
+	Tags          []string `json:"tags,omitempty"`
 }
 
-func buildUserPrompt(articles []domain.Article) (string, map[string]string, error) {
+func buildUserPrompt(articles []domain.Article, maxContentLen int) (string, map[string]string, error) {
 	items := make([]promptArticle, 0, len(articles))
 	aliases := make(map[string]string, len(articles))
 	for i, article := range articles {
 		alias := fmt.Sprintf("a%d", i+1)
 		aliases[alias] = article.ID
 		item := promptArticle{
-			ID:      alias,
-			Title:   article.Title,
-			URL:     article.URL,
-			Source:  article.Source,
-			Content: truncateRunes(article.Content, maxPromptContentLen),
+			ID:            alias,
+			Title:         article.Title,
+			URL:           article.URL,
+			Source:        article.Source,
+			DiscussionURL: article.DiscussionURL,
+			Content:       truncateRunes(article.Content, maxContentLen),
+			Points:        article.Points,
+			Comments:      article.Comments,
+			Tags:          article.Tags,
 		}
 		if article.PublishedAt != nil {
 			item.PublishedAt = article.PublishedAt.UTC().Format("2006-01-02T15:04:05Z")

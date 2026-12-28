@@ -183,11 +183,21 @@ components:
           type: string
         source:
           type: string
+        discussion_url:
+          type: string
         published_at:
           type: string
           format: date-time
         content:
           type: string
+        points:
+          type: integer
+        comments:
+          type: integer
+        tags:
+          type: array
+          items:
+            type: string
     ArticlesRequest:
       type: object
       additionalProperties: false
@@ -202,7 +212,7 @@ components:
         prompt_version:
           type: string
           pattern: '^v[0-9]+$'
-          description: Prompt version to load; defaults to v1.
+          description: Prompt version to load; defaults to v2.
     Metadata:
       type: object
       required:

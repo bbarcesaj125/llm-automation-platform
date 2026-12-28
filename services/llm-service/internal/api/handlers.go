@@ -30,12 +30,16 @@ func (h *Handler) Register(mux *http.ServeMux) {
 }
 
 type articleInput struct {
-	ID          string     `json:"id"`
-	Title       string     `json:"title,omitempty"`
-	URL         string     `json:"url,omitempty"`
-	Source      string     `json:"source,omitempty"`
-	PublishedAt *time.Time `json:"published_at,omitempty"`
-	Content     string     `json:"content"`
+	ID            string     `json:"id"`
+	Title         string     `json:"title,omitempty"`
+	URL           string     `json:"url,omitempty"`
+	Source        string     `json:"source,omitempty"`
+	DiscussionURL string     `json:"discussion_url,omitempty"`
+	PublishedAt   *time.Time `json:"published_at,omitempty"`
+	Content       string     `json:"content"`
+	Points        int        `json:"points,omitempty"`
+	Comments      int        `json:"comments,omitempty"`
+	Tags          []string   `json:"tags,omitempty"`
 }
 
 type articlesRequest struct {
@@ -74,12 +78,16 @@ func toDomainArticles(inputs []articleInput) []domain.Article {
 	articles := make([]domain.Article, 0, len(inputs))
 	for _, input := range inputs {
 		articles = append(articles, domain.Article{
-			ID:          input.ID,
-			Title:       input.Title,
-			URL:         input.URL,
-			Source:      input.Source,
-			PublishedAt: input.PublishedAt,
-			Content:     input.Content,
+			ID:            input.ID,
+			Title:         input.Title,
+			URL:           input.URL,
+			Source:        input.Source,
+			DiscussionURL: input.DiscussionURL,
+			PublishedAt:   input.PublishedAt,
+			Content:       input.Content,
+			Points:        input.Points,
+			Comments:      input.Comments,
+			Tags:          input.Tags,
 		})
 	}
 	return articles

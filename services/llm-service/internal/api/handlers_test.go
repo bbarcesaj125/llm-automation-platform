@@ -95,8 +95,8 @@ func TestRankArticlesSuccess(t *testing.T) {
 	if len(body.Rankings) != 1 || body.Rankings[0].ArticleID != "a1" || body.Metadata.Provider != "openrouter" {
 		t.Fatalf("unexpected response: %+v", body)
 	}
-	if body.Metadata.PromptVersion != "v1" {
-		t.Fatalf("prompt version = %q, want v1", body.Metadata.PromptVersion)
+	if body.Metadata.PromptVersion != "v2" {
+		t.Fatalf("prompt version = %q, want v2", body.Metadata.PromptVersion)
 	}
 }
 

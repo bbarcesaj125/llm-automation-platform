@@ -59,7 +59,7 @@ func TestRankArticlesSuccess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RankArticles returned error: %v", err)
 	}
-	if loader.capability != "rank_articles" || loader.version != "v1" {
+	if loader.capability != "rank_articles" || loader.version != "v2" {
 		t.Fatalf("prompt loader called with %q/%q", loader.capability, loader.version)
 	}
 	if provider.request.SystemPrompt != "rank system prompt" || !strings.Contains(provider.request.UserPrompt, `"id":"a1"`) {
@@ -68,7 +68,7 @@ func TestRankArticlesSuccess(t *testing.T) {
 	if len(result.Rankings) != 2 || result.Rankings[0].ArticleID != "a2" || result.Rankings[0].Score != 90 {
 		t.Fatalf("unexpected rankings: %+v", result.Rankings)
 	}
-	if metadata.PromptVersion != "v1" || metadata.Provider != "openrouter" || metadata.Model != "test-model" {
+	if metadata.PromptVersion != "v2" || metadata.Provider != "openrouter" || metadata.Model != "test-model" {
 		t.Fatalf("unexpected metadata: %+v", metadata)
 	}
 }

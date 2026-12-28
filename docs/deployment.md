@@ -125,6 +125,7 @@ SMTP_TLS_MODE=starttls
 SMTP_USERNAME=<send-from email address>
 SMTP_PASSWORD=<SMTP/app password>
 SMTP_FROM=<send-from email address>
+SMTP_FROM_NAME=Maya Kaya · youssef.here
 SMTP_TIMEOUT=30s
 ```
 

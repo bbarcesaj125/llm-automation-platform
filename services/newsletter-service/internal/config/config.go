@@ -19,6 +19,7 @@ type Config struct {
 	SMTPUsername string
 	SMTPPassword string
 	SMTPFrom     string
+	SMTPFromName string
 	SMTPTimeout  time.Duration
 	PreviewURL   string
 }
@@ -50,6 +51,10 @@ func Load() (Config, error) {
 	if err != nil || parsedFrom.Address != from || strings.ContainsAny(from, "\r\n") {
 		return Config{}, fmt.Errorf("SMTP_FROM must be a valid email address")
 	}
+	fromName := platformconfig.String("SMTP_FROM_NAME", "")
+	if strings.ContainsAny(fromName, "\r\n") {
+		return Config{}, fmt.Errorf("SMTP_FROM_NAME must not contain newlines")
+	}
 	return Config{
 		HTTPAddr:     platformconfig.String("HTTP_ADDR", ":8083"),
 		LogLevel:     platformconfig.String("LOG_LEVEL", "info"),
@@ -59,6 +64,7 @@ func Load() (Config, error) {
 		SMTPUsername: username,
 		SMTPPassword: password,
 		SMTPFrom:     from,
+		SMTPFromName: fromName,
 		SMTPTimeout:  timeout,
 		PreviewURL:   platformconfig.String("NEWSLETTER_PREVIEW_URL", "https://automation.youssef.here/v1/newsletter/latest"),
 	}, nil

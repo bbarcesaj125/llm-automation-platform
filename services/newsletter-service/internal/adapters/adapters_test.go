@@ -12,6 +12,7 @@ import (
 	"encoding/base64"
 	"math/big"
 	"net"
+	"net/mail"
 	"strings"
 	"testing"
 	"time"
@@ -20,13 +21,23 @@ import (
 )
 
 func TestBuildEmailMessage(t *testing.T) {
-	message := buildEmailMessage("sender@example.com", domain.EmailMessage{
+	message := buildEmailMessage("sender@example.com", "Maya Kaya · youssef.here", domain.EmailMessage{
 		To:      []string{"first@example.com", "second@example.com"},
 		Subject: "Weekly Newsletter",
 		HTML:    "<html><body>Hello</body></html>",
 	})
+	parsedMessage, err := mail.ReadMessage(strings.NewReader(message))
+	if err != nil {
+		t.Fatalf("parse message: %v", err)
+	}
+	from, err := mail.ParseAddress(parsedMessage.Header.Get("From"))
+	if err != nil {
+		t.Fatalf("parse From header: %v", err)
+	}
+	if from.Name != "Maya Kaya · youssef.here" || from.Address != "sender@example.com" {
+		t.Fatalf("From = %+v", from)
+	}
 	for _, want := range []string{
-		"From: sender@example.com\r\n",
 		"To: first@example.com, second@example.com\r\n",
 		"Subject: Weekly Newsletter\r\n",
 		"Content-Type: text/html; charset=UTF-8\r\n",
@@ -75,7 +86,7 @@ func TestSMTPClientSend(t *testing.T) {
 	}()
 
 	port := listener.Addr().(*net.TCPAddr).Port
-	client := NewSMTPClient("127.0.0.1", port, "starttls", "sender@example.com", "secret", "sender@example.com", time.Second)
+	client := NewSMTPClient("127.0.0.1", port, "starttls", "sender@example.com", "secret", "sender@example.com", "", time.Second)
 	client.tlsConfig = &tls.Config{InsecureSkipVerify: true} // testing only
 
 	count, err := client.Send(context.Background(), domain.EmailMessage{

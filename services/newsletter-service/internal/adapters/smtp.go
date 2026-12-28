@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"mime"
 	"net"
+	"net/mail"
 	"net/smtp"
 	"net/textproto"
 	"strconv"
@@ -27,11 +28,12 @@ type SMTPClient struct {
 	username  string
 	password  string
 	from      string
+	fromName  string
 	timeout   time.Duration
 	tlsConfig *tls.Config
 }
 
-func NewSMTPClient(host string, port int, tlsMode, username, password, from string, timeout time.Duration) *SMTPClient {
+func NewSMTPClient(host string, port int, tlsMode, username, password, from, fromName string, timeout time.Duration) *SMTPClient {
 	return &SMTPClient{
 		host:     host,
 		port:     port,
@@ -39,6 +41,7 @@ func NewSMTPClient(host string, port int, tlsMode, username, password, from stri
 		username: username,
 		password: password,
 		from:     from,
+		fromName: fromName,
 		timeout:  timeout,
 	}
 }
@@ -111,7 +114,7 @@ func (c *SMTPClient) Send(ctx context.Context, message domain.EmailMessage) (int
 	if err != nil {
 		return 0, classifySMTPError(err)
 	}
-	payload := buildEmailMessage(c.from, message)
+	payload := buildEmailMessage(c.from, c.fromName, message)
 	if _, err := writer.Write([]byte(payload)); err != nil {
 		return 0, service.NewError("email_send_uncertain", "SMTP message write failed; delivery state is unknown", false)
 	}
@@ -179,9 +182,13 @@ func classifyAuthError(err error) error {
 	return service.NewError("email_auth_failed", "SMTP authentication failed", false)
 }
 
-func buildEmailMessage(from string, message domain.EmailMessage) string {
+func buildEmailMessage(from, fromName string, message domain.EmailMessage) string {
+	fromHeader := from
+	if strings.TrimSpace(fromName) != "" {
+		fromHeader = (&mail.Address{Name: fromName, Address: from}).String()
+	}
 	var builder strings.Builder
-	builder.WriteString("From: " + from + "\r\n")
+	builder.WriteString("From: " + fromHeader + "\r\n")
 	builder.WriteString("To: " + strings.Join(message.To, ", ") + "\r\n")
 	builder.WriteString("Subject: " + mime.QEncoding.Encode("UTF-8", message.Subject) + "\r\n")
 	builder.WriteString("Date: " + time.Now().UTC().Format(time.RFC1123Z) + "\r\n")

@@ -105,6 +105,7 @@ services:
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_FROM_NAME: ${SMTP_FROM_NAME:-}
       SMTP_TIMEOUT: ${SMTP_TIMEOUT:-30s}
       NEWSLETTER_PREVIEW_URL: ${NEWSLETTER_PREVIEW_URL:-https://automation.youssef.here/v1/newsletter/latest}
     healthcheck:

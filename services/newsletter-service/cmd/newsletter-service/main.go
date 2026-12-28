@@ -38,6 +38,7 @@ func main() {
 		cfg.SMTPUsername,
 		cfg.SMTPPassword,
 		cfg.SMTPFrom,
+		cfg.SMTPFromName,
 		cfg.SMTPTimeout,
 	)
 	svc := service.New(renderer, sender)

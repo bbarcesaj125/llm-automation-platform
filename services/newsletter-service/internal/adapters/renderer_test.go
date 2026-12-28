@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bbarcesaj125/llm-automation-platform/services/newsletter-service/internal/domain"
 )
@@ -13,12 +14,16 @@ func TestTemplateRendererEscapesAndIsDeterministic(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewTemplateRenderer returned error: %v", err)
 	}
+	published := time.Date(2026, 12, 27, 10, 0, 0, 0, time.UTC)
 	newsletter := domain.Newsletter{
 		Title: `<script>alert("x")</script>`,
 		Sections: []domain.Section{{
 			ArticleID:         "a1",
 			Title:             `Title <b>bold</b>`,
 			URL:               "https://example.com/?a=1&b=2",
+			PublishedAt:       &published,
+			DiscussionURL:     "https://news.ycombinator.com/item?id=123",
+			DiscussionLabel:   "HN discussion",
 			Summary:           `Summary & "quotes"`,
 			DiscussionSummary: `Discussion & <script>alert(1)</script>`,
 		}},
@@ -46,5 +51,8 @@ func TestTemplateRendererEscapesAndIsDeterministic(t *testing.T) {
 	}
 	if !strings.Contains(first, "From the discussion") || strings.Contains(first, "<script>alert(1)</script>") {
 		t.Fatalf("expected escaped discussion summary in output: %s", first)
+	}
+	if !strings.Contains(first, "Dec 27, 2026") || !strings.Contains(first, "HN discussion") || !strings.Contains(first, `href="https://news.ycombinator.com/item?id=123"`) {
+		t.Fatalf("expected article date and discussion link in output: %s", first)
 	}
 }

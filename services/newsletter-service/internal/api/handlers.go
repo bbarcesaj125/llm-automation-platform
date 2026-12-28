@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/bbarcesaj125/llm-automation-platform/internal/platform/httpserver"
 	"github.com/bbarcesaj125/llm-automation-platform/services/newsletter-service/internal/domain"
@@ -29,11 +30,13 @@ func (h *Handler) Register(mux *http.ServeMux) {
 }
 
 type sectionInput struct {
-	ArticleID         string `json:"article_id"`
-	Title             string `json:"title"`
-	URL               string `json:"url,omitempty"`
-	Summary           string `json:"summary"`
-	DiscussionSummary string `json:"discussion_summary,omitempty"`
+	ArticleID         string     `json:"article_id"`
+	Title             string     `json:"title"`
+	URL               string     `json:"url,omitempty"`
+	PublishedAt       *time.Time `json:"published_at,omitempty"`
+	DiscussionURL     string     `json:"discussion_url,omitempty"`
+	Summary           string     `json:"summary"`
+	DiscussionSummary string     `json:"discussion_summary,omitempty"`
 }
 
 type buildRequest struct {
@@ -74,6 +77,8 @@ func (h *Handler) buildNewsletter(w http.ResponseWriter, r *http.Request) {
 			ArticleID:         section.ArticleID,
 			Title:             section.Title,
 			URL:               section.URL,
+			PublishedAt:       section.PublishedAt,
+			DiscussionURL:     section.DiscussionURL,
 			Summary:           section.Summary,
 			DiscussionSummary: section.DiscussionSummary,
 		})

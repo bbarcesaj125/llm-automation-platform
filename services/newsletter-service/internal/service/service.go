@@ -113,6 +113,8 @@ func validateAndNormalize(newsletter domain.Newsletter) (domain.Newsletter, erro
 			ArticleID:         strings.TrimSpace(section.ArticleID),
 			Title:             strings.TrimSpace(section.Title),
 			URL:               strings.TrimSpace(section.URL),
+			PublishedAt:       section.PublishedAt,
+			DiscussionURL:     strings.TrimSpace(section.DiscussionURL),
 			Summary:           strings.TrimSpace(section.Summary),
 			DiscussionSummary: strings.TrimSpace(section.DiscussionSummary),
 		}
@@ -135,6 +137,23 @@ func validateAndNormalize(newsletter domain.Newsletter) (domain.Newsletter, erro
 			parsed, err := url.Parse(normalized.URL)
 			if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
 				return domain.Newsletter{}, NewError("invalid_request", "section url must be an absolute http or https URL", false)
+			}
+		}
+		if normalized.DiscussionURL != "" {
+			if len(normalized.DiscussionURL) > maxURLLength {
+				return domain.Newsletter{}, NewError("invalid_request", "section discussion_url is too long", false)
+			}
+			parsed, err := url.Parse(normalized.DiscussionURL)
+			if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+				return domain.Newsletter{}, NewError("invalid_request", "section discussion_url must be an absolute http or https URL", false)
+			}
+			switch strings.ToLower(parsed.Hostname()) {
+			case "news.ycombinator.com":
+				normalized.DiscussionLabel = "HN discussion"
+			case "lobste.rs":
+				normalized.DiscussionLabel = "Lobsters discussion"
+			default:
+				normalized.DiscussionLabel = "Discussion"
 			}
 		}
 		sections = append(sections, normalized)

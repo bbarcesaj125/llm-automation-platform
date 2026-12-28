@@ -30,8 +30,12 @@ make check
 - `fetch-service` implements RSS/Atom, Hacker News Algolia, and Lobsters JSON
   ingestion with SSRF protections, canonical URL deduplication, metadata
   merging, and deterministic article IDs.
+- Selected articles are enriched with extracted page content when source
+  excerpts are sparse, and Hacker News discussions are summarized from comment
+  excerpts.
 - `llm-service` implements OpenRouter ranking/summarization with versioned
-  prompts (v2 ranking and summary rubrics) and structured-output validation.
+  prompts (v2 ranking, v3 summarization with discussion takeaways) and
+  structured-output validation.
 - `newsletter-service` implements deterministic HTML rendering with escaped
   content.
 - Node-RED contains the newsletter reference workflow with manual and scheduled

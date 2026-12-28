@@ -244,7 +244,7 @@
     "y": 180,
     "wires": [
       [
-        "300000000000000e"
+        "3000000000000020"
       ],
       [
         "3000000000000019"
@@ -256,7 +256,7 @@
     "type": "function",
     "z": "1000000000000001",
     "name": "Prepare Summarize",
-    "func": "const limit = Math.max(1, Number(env.get(\"MAX_ARTICLES\") || 10));\nconst rankings = (msg.workflow.rankedArticles || []).slice(0, limit);\nconst byId = new Map((msg.workflow.articles || []).map((a) => [a.id, a]));\nconst selected = rankings.map((r) => byId.get(r.article_id)).filter(Boolean);\nif (selected.length === 0) {\n    node.error(\"No ranked articles available to summarize\");\n    return null;\n}\nmsg.workflow.selectedArticles = selected;\nmsg.workflow.currentStep = \"summarize-articles\";\nmsg.method = \"POST\";\nmsg.url = env.get(\"LLM_SERVICE_URL\") + \"/v1/summarize-articles\";\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"X-Run-ID\": msg.workflow.runId,\n    \"X-Step-ID\": \"summarize-articles\"\n};\nmsg.payload = {\n    articles: selected.map((a) => ({\n        id: a.id,\n        title: a.title,\n        url: a.url,\n        source: a.source,\n        discussion_url: a.discussion_url,\n        published_at: a.published_at,\n        content: a.content,\n        points: a.points,\n        comments: a.comments,\n        tags: a.tags\n    }))\n};\nreturn msg;",
+    "func": "const selected = msg.workflow.selectedArticles || [];\nif (selected.length === 0) {\n    node.error(\"No selected articles available to enrich\");\n    return null;\n}\nconst enrichedById = new Map(((msg.payload && msg.payload.articles) || []).map((a) => [a.id, a]));\nconst enriched = selected.map((article) => {\n    const enrichedArticle = enrichedById.get(article.id);\n    if (!enrichedArticle) {\n        return { ...article, discussion_excerpt: \"\" };\n    }\n    return {\n        ...article,\n        content: enrichedArticle.content || article.content,\n        discussion_excerpt: enrichedArticle.discussion_excerpt || \"\"\n    };\n});\nmsg.workflow.selectedArticles = enriched;\nmsg.workflow.currentStep = \"summarize-articles\";\nmsg.method = \"POST\";\nmsg.url = env.get(\"LLM_SERVICE_URL\") + \"/v1/summarize-articles\";\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"X-Run-ID\": msg.workflow.runId,\n    \"X-Step-ID\": \"summarize-articles\"\n};\nmsg.payload = {\n    articles: enriched.map((a) => ({\n        id: a.id,\n        title: a.title,\n        url: a.url,\n        source: a.source,\n        discussion_url: a.discussion_url,\n        published_at: a.published_at,\n        content: a.content,\n        discussion_excerpt: a.discussion_excerpt,\n        points: a.points,\n        comments: a.comments,\n        tags: a.tags\n    }))\n};\nreturn msg;",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
@@ -328,7 +328,7 @@
     "type": "function",
     "z": "1000000000000001",
     "name": "Prepare Build Newsletter",
-    "func": "const summaryById = new Map((msg.workflow.summaries || []).map((s) => [s.article_id, s]));\nconst sections = (msg.workflow.selectedArticles || []).map((a) => {\n    const summary = summaryById.get(a.id);\n    if (!summary) {\n        return null;\n    }\n    return {\n        article_id: a.id,\n        title: a.title,\n        url: a.url,\n        summary: summary.summary\n    };\n}).filter(Boolean);\nif (sections.length === 0) {\n    node.error(\"No summaries available to build newsletter\");\n    return null;\n}\nmsg.workflow.currentStep = \"build-newsletter\";\nmsg.method = \"POST\";\nmsg.url = env.get(\"NEWSLETTER_SERVICE_URL\") + \"/v1/build-newsletter\";\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"X-Run-ID\": msg.workflow.runId,\n    \"X-Step-ID\": \"build-newsletter\"\n};\nmsg.payload = {\n    title: msg.workflow.title,\n    sections\n};\nreturn msg;",
+    "func": "const summaryById = new Map((msg.workflow.summaries || []).map((s) => [s.article_id, s]));\nconst sections = (msg.workflow.selectedArticles || []).map((a) => {\n    const summary = summaryById.get(a.id);\n    if (!summary) {\n        return null;\n    }\n    return {\n        article_id: a.id,\n        title: a.title,\n        url: a.url,\n        summary: summary.summary,\n        discussion_summary: summary.discussion_summary || \"\"\n    };\n}).filter(Boolean);\nif (sections.length === 0) {\n    node.error(\"No summaries available to build newsletter\");\n    return null;\n}\nmsg.workflow.currentStep = \"build-newsletter\";\nmsg.method = \"POST\";\nmsg.url = env.get(\"NEWSLETTER_SERVICE_URL\") + \"/v1/build-newsletter\";\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"X-Run-ID\": msg.workflow.runId,\n    \"X-Step-ID\": \"build-newsletter\"\n};\nmsg.payload = {\n    title: msg.workflow.title,\n    sections\n};\nreturn msg;",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
@@ -722,6 +722,42 @@
     "wires": [
       [
         "3000000000000016"
+      ],
+      [
+        "3000000000000019"
+      ]
+    ]
+  },
+  {
+    "id": "3000000000000020",
+    "type": "function",
+    "z": "1000000000000001",
+    "name": "Prepare Enrich",
+    "func": "const limit = Math.max(1, Number(env.get(\"MAX_ARTICLES\") || 10));\nconst rankings = (msg.workflow.rankedArticles || []).slice(0, limit);\nconst byId = new Map((msg.workflow.articles || []).map((a) => [a.id, a]));\nconst selected = rankings.map((r) => byId.get(r.article_id)).filter(Boolean);\nif (selected.length === 0) {\n    node.error(\"No ranked articles available to enrich\");\n    return null;\n}\nmsg.workflow.selectedArticles = selected;\nmsg.workflow.currentStep = \"enrich-articles\";\nmsg.method = \"POST\";\nmsg.url = env.get(\"FETCH_SERVICE_URL\") + \"/v1/enrich-articles\";\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"X-Run-ID\": msg.workflow.runId,\n    \"X-Step-ID\": \"enrich-articles\"\n};\nmsg.payload = {\n    articles: selected.map((a) => ({\n        id: a.id,\n        title: a.title,\n        url: a.url,\n        source: a.source,\n        discussion_url: a.discussion_url,\n        published_at: a.published_at,\n        content: a.content,\n        points: a.points,\n        comments: a.comments,\n        tags: a.tags\n    }))\n};\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1320,
+    "y": 180,
+    "wires": [
+      [
+        "3000000000000021"
+      ]
+    ]
+  },
+  {
+    "id": "3000000000000021",
+    "type": "subflow:2000000000000001",
+    "z": "1000000000000001",
+    "name": "Enrich Articles",
+    "x": 1560,
+    "y": 180,
+    "wires": [
+      [
+        "300000000000000e"
       ],
       [
         "3000000000000019"

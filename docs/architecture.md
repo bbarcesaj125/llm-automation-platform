@@ -71,6 +71,8 @@ Responsibilities:
 - Hacker News Algolia and Lobsters JSON source adapters
 - HTTP fetching with SSRF-safe URL policy
 - canonical URL normalization, cross-source deduplication, and metadata merge
+- best-effort article page extraction and Hacker News discussion excerpts for
+  selected articles
 - scraping adapters where required
 - normalization into an internal article representation
 - source-specific concerns

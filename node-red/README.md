@@ -42,6 +42,9 @@ Service URLs come from environment variables (`WORKFLOW_SERVICE_URL`,
 - Send `X-Run-ID` and `X-Step-ID` on workflow-related calls; `POST /v1/runs`
   uses `X-Step-ID` and `Idempotency-Key` without `X-Run-ID`.
 - Persist durable state only through `workflow-service`.
+- Before summarization, the top selected articles are sent through
+  `fetch-service` enrichment for sparse page content and substantial HN comment
+  discussions.
 - Email delivery is a required workflow step after persisting the rendered
   newsletter; failures route through the normal failure handler.
 - Keep retry policy visible in the flow and respect the API `retryable` flag.

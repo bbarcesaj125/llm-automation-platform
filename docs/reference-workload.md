@@ -49,9 +49,12 @@ Produced by `llm-service` from articles and prompt `rank_articles`:
 
 ### Summaries
 
-Produced by `llm-service` from ranked articles and prompt `summarize_articles`:
+Produced by `llm-service` from enriched ranked articles and prompt
+`summarize_articles`:
 
 - summary per `article_id`
+- optional `discussion_summary` when Hacker News comment excerpts were
+  enriched for the article
 - structured output validated against the service schema
 
 ### Newsletter

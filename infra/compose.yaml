@@ -1,5 +1,11 @@
 name: llm-automation-platform
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -15,6 +21,7 @@ services:
       timeout: 3s
       retries: 10
     restart: unless-stopped
+    logging: *default-logging
     networks:
       - automation
 
@@ -37,6 +44,7 @@ services:
       retries: 5
       start_period: 5s
     restart: unless-stopped
+    logging: *default-logging
     networks:
       - automation
 
@@ -55,6 +63,7 @@ services:
       retries: 5
       start_period: 5s
     restart: unless-stopped
+    logging: *default-logging
     networks:
       - automation
 
@@ -79,6 +88,7 @@ services:
       retries: 5
       start_period: 5s
     restart: unless-stopped
+    logging: *default-logging
     networks:
       - automation
 
@@ -96,6 +106,7 @@ services:
       retries: 5
       start_period: 5s
     restart: unless-stopped
+    logging: *default-logging
     networks:
       - automation
 
@@ -133,6 +144,7 @@ services:
       retries: 5
       start_period: 10s
     restart: unless-stopped
+    logging: *default-logging
     networks:
       - automation
 

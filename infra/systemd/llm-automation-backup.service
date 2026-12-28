@@ -1,0 +1,9 @@
+[Unit]
+Description=Back up llm-automation-platform PostgreSQL
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/llm-automation-platform
+ExecStart=/opt/llm-automation-platform/scripts/backup-postgres.sh

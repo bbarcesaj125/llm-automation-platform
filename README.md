@@ -33,8 +33,11 @@ make check
   prompt loading and structured-output validation.
 - `newsletter-service` implements deterministic HTML rendering with escaped
   content.
-- Node-RED contains the newsletter reference workflow with correlation headers,
-  explicit persist steps, failure handling, and a shared retry subflow.
+- Node-RED contains the newsletter reference workflow with manual and scheduled
+  triggers, correlation headers, explicit persist steps, failure handling, and
+  a shared retry subflow.
+- The latest rendered newsletter is available behind SSO at
+  `/v1/newsletter/latest`.
 - Set `FEED_URLS` in `infra/.env` before triggering the workflow from Node-RED.
 
 ## Commands

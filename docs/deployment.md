@@ -218,13 +218,37 @@ make prod-up
 
 ## Operations
 
-- Follow logs: `make prod-logs`
-- Stop production stack: `make prod-down`
-- Back up PostgreSQL before upgrades, for example:
-  ```sh
-  docker compose -f infra/compose.yaml -f infra/compose.prod.yaml exec -T postgres \
-    sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > backup.sql
+- Newsletter preview (behind SSO):
+  ```text
+  https://automation.youssef.here/v1/newsletter/latest
   ```
+- Follow logs: `make prod-logs`
+- Docker logs rotate automatically (`json-file`, 10 MB x 3 per service).
+- Stop production stack: `make prod-down`
+
+### PostgreSQL backups
+
+Install the included systemd timer on the VPS after deploying:
+
+```sh
+cd /opt/llm-automation-platform
+sudo cp infra/systemd/llm-automation-backup.service /etc/systemd/system/
+sudo cp infra/systemd/llm-automation-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now llm-automation-backup.timer
+sudo systemctl start llm-automation-backup.service
+```
+
+Backups are written to `/var/backups/llm-automation-platform` in PostgreSQL
+custom format and retained for 14 days by default. Override with environment
+variables in the service unit if needed.
+
+Restore a backup into a fresh database with `pg_restore`:
+
+```sh
+sudo docker compose -f infra/compose.yaml -f infra/compose.prod.yaml exec -T postgres \
+  sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' < backup.dump
+```
 
 Secrets belong only in `infra/.env` and
 `infra/oauth2-proxy/authenticated-emails.txt`; both are gitignored.

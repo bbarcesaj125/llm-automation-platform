@@ -12,10 +12,11 @@ import (
 )
 
 type fakeStore struct {
-	createRunFunc   func(context.Context, domain.Run, string) (domain.Run, error)
-	getRunFunc      func(context.Context, uuid.UUID) (domain.Run, error)
-	updateStateFunc func(context.Context, uuid.UUID, map[string]json.RawMessage) (domain.Run, error)
-	transitionFunc  func(context.Context, uuid.UUID, domain.Status) (domain.Run, error)
+	createRunFunc      func(context.Context, domain.Run, string) (domain.Run, error)
+	getRunFunc         func(context.Context, uuid.UUID) (domain.Run, error)
+	updateStateFunc    func(context.Context, uuid.UUID, map[string]json.RawMessage) (domain.Run, error)
+	transitionFunc     func(context.Context, uuid.UUID, domain.Status) (domain.Run, error)
+	latestNewsletterFn func(context.Context) (string, error)
 }
 
 func (f *fakeStore) CreateRun(ctx context.Context, run domain.Run, key string) (domain.Run, error) {
@@ -32,6 +33,13 @@ func (f *fakeStore) UpdateState(ctx context.Context, id uuid.UUID, patch map[str
 
 func (f *fakeStore) TransitionStatus(ctx context.Context, id uuid.UUID, next domain.Status) (domain.Run, error) {
 	return f.transitionFunc(ctx, id, next)
+}
+
+func (f *fakeStore) LatestNewsletter(ctx context.Context) (string, error) {
+	if f.latestNewsletterFn == nil {
+		return "", errors.New("unexpected LatestNewsletter call")
+	}
+	return f.latestNewsletterFn(ctx)
 }
 
 func TestCreateRunValidatesAndDelegates(t *testing.T) {

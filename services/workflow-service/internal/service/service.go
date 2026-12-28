@@ -20,6 +20,7 @@ type Store interface {
 	GetRun(ctx context.Context, id uuid.UUID) (domain.Run, error)
 	UpdateState(ctx context.Context, id uuid.UUID, patch map[string]json.RawMessage) (domain.Run, error)
 	TransitionStatus(ctx context.Context, id uuid.UUID, next domain.Status) (domain.Run, error)
+	LatestNewsletter(ctx context.Context) (string, error)
 }
 
 type Service struct {
@@ -59,4 +60,8 @@ func (s *Service) TransitionStatus(ctx context.Context, id uuid.UUID, status str
 		return domain.Run{}, err
 	}
 	return s.store.TransitionStatus(ctx, id, next)
+}
+
+func (s *Service) LatestNewsletter(ctx context.Context) (string, error) {
+	return s.store.LatestNewsletter(ctx)
 }

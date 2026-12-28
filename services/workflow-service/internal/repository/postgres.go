@@ -161,6 +161,25 @@ func (r *Postgres) TransitionStatus(ctx context.Context, id uuid.UUID, next doma
 	return updated, nil
 }
 
+func (r *Postgres) LatestNewsletter(ctx context.Context) (string, error) {
+	var html string
+	err := r.pool.QueryRow(ctx, `
+		SELECT state->'newsletter'->>'html'
+		FROM runs
+		WHERE status = 'COMPLETED'
+			AND state ? 'newsletter'
+			AND (state->'newsletter'->>'html') <> ''
+		ORDER BY updated_at DESC
+		LIMIT 1`).Scan(&html)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", domain.ErrNotFound
+		}
+		return "", fmt.Errorf("get latest newsletter: %w", err)
+	}
+	return html, nil
+}
+
 func getRunForUpdate(ctx context.Context, tx pgx.Tx, id uuid.UUID) (domain.Run, error) {
 	row := tx.QueryRow(ctx, `SELECT `+selectRunColumns+` FROM runs WHERE id = $1 FOR UPDATE`, id)
 	run, err := scanRun(row)

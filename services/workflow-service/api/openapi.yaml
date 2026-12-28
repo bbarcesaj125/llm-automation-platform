@@ -156,6 +156,26 @@ paths:
           $ref: '#/components/responses/RequestTooLarge'
         '500':
           $ref: '#/components/responses/InternalError'
+  /v1/newsletter/latest:
+    get:
+      operationId: getLatestNewsletter
+      summary: Get latest completed newsletter HTML
+      description: Returns the rendered newsletter HTML from the most recent COMPLETED run. This is a browser-facing endpoint intended to be exposed only behind the reverse proxy and SSO; it is not a workflow step call and does not require correlation headers.
+      responses:
+        '200':
+          description: Rendered newsletter HTML
+          content:
+            text/html:
+              schema:
+                type: string
+        '404':
+          description: No completed newsletter found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
 components:
   parameters:
     RunIDPath:

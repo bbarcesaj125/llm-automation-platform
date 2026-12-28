@@ -20,10 +20,11 @@ import (
 )
 
 type stubStore struct {
-	createRunFunc   func(context.Context, domain.Run, string) (domain.Run, error)
-	getRunFunc      func(context.Context, uuid.UUID) (domain.Run, error)
-	updateStateFunc func(context.Context, uuid.UUID, map[string]json.RawMessage) (domain.Run, error)
-	transitionFunc  func(context.Context, uuid.UUID, domain.Status) (domain.Run, error)
+	createRunFunc      func(context.Context, domain.Run, string) (domain.Run, error)
+	getRunFunc         func(context.Context, uuid.UUID) (domain.Run, error)
+	updateStateFunc    func(context.Context, uuid.UUID, map[string]json.RawMessage) (domain.Run, error)
+	transitionFunc     func(context.Context, uuid.UUID, domain.Status) (domain.Run, error)
+	latestNewsletterFn func(context.Context) (string, error)
 }
 
 func (s *stubStore) CreateRun(ctx context.Context, run domain.Run, key string) (domain.Run, error) {
@@ -52,6 +53,13 @@ func (s *stubStore) TransitionStatus(ctx context.Context, id uuid.UUID, next dom
 		return domain.Run{}, errors.New("unexpected TransitionStatus call")
 	}
 	return s.transitionFunc(ctx, id, next)
+}
+
+func (s *stubStore) LatestNewsletter(ctx context.Context) (string, error) {
+	if s.latestNewsletterFn == nil {
+		return "", errors.New("unexpected LatestNewsletter call")
+	}
+	return s.latestNewsletterFn(ctx)
 }
 
 const testMaxRequestBodyBytes = 1 << 20
@@ -267,6 +275,49 @@ func TestUpdateStateTooLarge(t *testing.T) {
 	}
 	if got := decodeError(t, rec.Body.Bytes()); got.Code != "request_too_large" {
 		t.Fatalf("error code = %q, want request_too_large", got.Code)
+	}
+}
+
+func TestGetLatestNewsletter(t *testing.T) {
+	store := &stubStore{
+		latestNewsletterFn: func(context.Context) (string, error) {
+			return "<html><body>hello</body></html>", nil
+		},
+	}
+	handler := newTestHandler(store)
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/newsletter/latest", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if got := rec.Header().Get("Content-Type"); got != "text/html; charset=utf-8" {
+		t.Fatalf("Content-Type = %q", got)
+	}
+	if rec.Body.String() != "<html><body>hello</body></html>" {
+		t.Fatalf("body = %q", rec.Body.String())
+	}
+}
+
+func TestGetLatestNewsletterNotFound(t *testing.T) {
+	store := &stubStore{
+		latestNewsletterFn: func(context.Context) (string, error) {
+			return "", domain.ErrNotFound
+		},
+	}
+	handler := newTestHandler(store)
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/newsletter/latest", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", rec.Code)
+	}
+	if got := decodeError(t, rec.Body.Bytes()); got.Code != "newsletter_not_found" {
+		t.Fatalf("error code = %q, want newsletter_not_found", got.Code)
 	}
 }
 

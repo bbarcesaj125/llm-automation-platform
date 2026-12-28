@@ -5,6 +5,18 @@
 		reverse_proxy oauth2-proxy:4180
 	}
 
+	handle /v1/newsletter/latest {
+		forward_auth oauth2-proxy:4180 {
+			uri /oauth2/auth
+			copy_headers X-Auth-Request-User X-Auth-Request-Email X-Auth-Request-Preferred-Username
+			@unauthorized status 401
+			handle_response @unauthorized {
+				redir * /oauth2/start?rd={uri} 302
+			}
+		}
+		reverse_proxy workflow-service:8080
+	}
+
 	handle {
 		forward_auth oauth2-proxy:4180 {
 			uri /oauth2/auth

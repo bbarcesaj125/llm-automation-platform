@@ -40,6 +40,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/runs/{run_id}", h.getRun)
 	mux.HandleFunc("PATCH /v1/runs/{run_id}/state", h.updateState)
 	mux.HandleFunc("PATCH /v1/runs/{run_id}/status", h.transitionStatus)
+	mux.HandleFunc("GET /v1/newsletter/latest", h.getLatestNewsletter)
 }
 
 type createRunRequest struct {
@@ -160,6 +161,29 @@ func (h *Handler) transitionStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpserver.WriteJSON(w, http.StatusOK, toRunResponse(run))
+}
+
+func (h *Handler) getLatestNewsletter(w http.ResponseWriter, r *http.Request) {
+	const operation = "get_latest_newsletter"
+
+	html, err := h.service.LatestNewsletter(r.Context())
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			h.writeError(w, r, operation, http.StatusNotFound, "newsletter_not_found", "newsletter not found", false)
+			return
+		}
+		h.logger.Error("request failed",
+			"operation", operation,
+			"error_code", "internal_error",
+			"error", err,
+		)
+		httpserver.WriteError(w, http.StatusInternalServerError, "internal_error", "internal server error", true)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(html))
 }
 
 func (h *Handler) requireCorrelation(w http.ResponseWriter, r *http.Request, operation string, requireRunID bool) (httpserver.Correlation, bool) {

@@ -19,6 +19,7 @@ per UTC hour slot so retries do not create duplicate runs.
 Required configuration:
 
 - `FEED_URLS`: comma-separated RSS/Atom feed URLs
+- `NEWSLETTER_TO`: comma-separated newsletter recipient emails (required)
 - `NEWSLETTER_TITLE`: optional newsletter title
 - `MAX_CANDIDATE_ARTICLES`: articles sent to ranking per run (default 30)
 - `MAX_ARTICLES`: number of top-ranked articles to summarize (default 5)
@@ -34,6 +35,8 @@ Service URLs come from environment variables (`WORKFLOW_SERVICE_URL`,
 - Send `X-Run-ID` and `X-Step-ID` on workflow-related calls; `POST /v1/runs`
   uses `X-Step-ID` and `Idempotency-Key` without `X-Run-ID`.
 - Persist durable state only through `workflow-service`.
+- Email delivery is a required workflow step after persisting the rendered
+  newsletter; failures route through the normal failure handler.
 - Keep retry policy visible in the flow and respect the API `retryable` flag.
   The `Call Service with Retry` subflow retries retryable failures after a
   1 second delay up to `SERVICE_RETRY_ATTEMPTS`.

@@ -27,10 +27,11 @@ make check
 - `workflow-service` implements run creation/retrieval, atomic top-level state
   updates, lifecycle transitions, PostgreSQL migrations, and idempotent run
   creation.
-- `fetch-service` implements RSS/Atom ingestion with SSRF protections and
-  deterministic article IDs.
+- `fetch-service` implements RSS/Atom, Hacker News Algolia, and Lobsters JSON
+  ingestion with SSRF protections, canonical URL deduplication, metadata
+  merging, and deterministic article IDs.
 - `llm-service` implements OpenRouter ranking/summarization with versioned
-  prompt loading and structured-output validation.
+  prompts (v2 ranking and summary rubrics) and structured-output validation.
 - `newsletter-service` implements deterministic HTML rendering with escaped
   content.
 - Node-RED contains the newsletter reference workflow with manual and scheduled
@@ -40,8 +41,9 @@ make check
   `/v1/newsletter/latest`.
 - Email delivery is handled by `newsletter-service` using configurable SMTP
   credentials.
-- Set `FEED_URLS`, `NEWSLETTER_TO`, and SMTP settings in `infra/.env` before
-  triggering the workflow from Node-RED.
+- Set `SOURCES_JSON`, `NEWSLETTER_TO`, and SMTP settings in `infra/.env` before
+  triggering the workflow from Node-RED. Legacy `FEED_URLS` remains as an RSS
+  fallback when `SOURCES_JSON` is empty.
 
 ## Commands
 

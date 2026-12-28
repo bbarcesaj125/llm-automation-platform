@@ -18,11 +18,18 @@ per UTC hour slot so retries do not create duplicate runs.
 
 Required configuration:
 
-- `FEED_URLS`: comma-separated RSS/Atom feed URLs
+- `SOURCES_JSON`: JSON array of fetch sources. Exemplar:
+  ```json
+  [{"type":"hn","days":7,"min_points":100,"limit":25},{"type":"lobsters","days":7,"limit":25},{"type":"rss","url":"https://feeds.arstechnica.com/arstechnica/index","limit":15},{"type":"rss","url":"https://simonwillison.net/atom/everything/","limit":10}]
+  ```
+- `FEED_URLS`: legacy comma-separated RSS fallback used only when
+  `SOURCES_JSON` is empty
 - `NEWSLETTER_TO`: comma-separated newsletter recipient emails (required)
 - `NEWSLETTER_TITLE`: optional newsletter title
-- `MAX_CANDIDATE_ARTICLES`: articles sent to ranking per run (default 30)
-- `MAX_ARTICLES`: number of top-ranked articles to summarize (default 5)
+- `MAX_CANDIDATE_ARTICLES`: candidate cap sent to ranking (default 35)
+- `MAX_CANDIDATES_PER_SOURCE`: per-source candidate cap before ranking
+  (default 12)
+- `MAX_ARTICLES`: number of top-ranked articles summarized/emailed (default 10)
 - `SERVICE_RETRY_ATTEMPTS`: total attempts per service call (default 3)
 - `SERVICE_REQUEST_TIMEOUT_MS`: per-request HTTP timeout for service calls (default 90000)
 

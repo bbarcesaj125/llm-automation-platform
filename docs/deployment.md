@@ -115,7 +115,7 @@ POSTGRES_DB=automation
 
 OPENROUTER_API_KEY=<OpenRouter key>
 LLM_MODEL=~deepseek/deepseek-flash-latest
-FEED_URLS=<comma-separated feeds>
+SOURCES_JSON=[{"type":"hn","days":7,"min_points":100,"limit":25},{"type":"lobsters","days":7,"limit":25},{"type":"rss","url":"https://feeds.arstechnica.com/arstechnica/index","limit":15},{"type":"rss","url":"https://simonwillison.net/atom/everything/","limit":10}]
 NEWSLETTER_TO=<comma-separated recipient emails>
 
 # Outlook/Hotmail SMTP delivery

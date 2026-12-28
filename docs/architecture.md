@@ -67,8 +67,10 @@ Responsibilities:
 Owns acquisition and normalization of external content.
 
 Responsibilities:
-- RSS ingestion
+- RSS/Atom ingestion
+- Hacker News Algolia and Lobsters JSON source adapters
 - HTTP fetching with SSRF-safe URL policy
+- canonical URL normalization, cross-source deduplication, and metadata merge
 - scraping adapters where required
 - normalization into an internal article representation
 - source-specific concerns

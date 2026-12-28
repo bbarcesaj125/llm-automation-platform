@@ -15,6 +15,8 @@ import (
 	"github.com/bbarcesaj125/llm-automation-platform/services/fetch-service/internal/service"
 )
 
+const maxArticleContentRunes = 4000
+
 var htmlTagPattern = regexp.MustCompile(`<[^>]*>`)
 
 type rssFeed struct {
@@ -163,7 +165,7 @@ func normalizeItems(items []rawItem, feedURL *url.URL) []domain.Article {
 			Title:   cleanText(item.Title),
 			URL:     canonicalURL,
 			Source:  source,
-			Content: cleanText(item.Content),
+			Content: truncateRunes(cleanText(item.Content), maxArticleContentRunes),
 		}
 		if article.Title == "" {
 			article.Title = canonicalURL
@@ -174,6 +176,15 @@ func normalizeItems(items []rawItem, feedURL *url.URL) []domain.Article {
 		articles = append(articles, article)
 	}
 	return articles
+}
+
+var trackingQueryKeys = map[string]struct{}{
+	"fbclid":  {},
+	"gclid":   {},
+	"mc_cid":  {},
+	"mc_eid":  {},
+	"igshid":  {},
+	"ref_src": {},
 }
 
 func canonicalizeURL(raw string, base *url.URL) (string, error) {
@@ -196,12 +207,38 @@ func canonicalizeURL(raw string, base *url.URL) (string, error) {
 	}
 	parsed.Scheme = strings.ToLower(parsed.Scheme)
 	parsed.Host = strings.ToLower(parsed.Host)
+	if parsed.Path != "/" {
+		parsed.Path = strings.TrimRight(parsed.Path, "/")
+	}
 	parsed.Fragment = ""
+	if parsed.RawQuery != "" {
+		query := parsed.Query()
+		for key := range query {
+			lowerKey := strings.ToLower(key)
+			if strings.HasPrefix(lowerKey, "utm_") {
+				query.Del(key)
+				continue
+			}
+			if _, tracked := trackingQueryKeys[lowerKey]; tracked {
+				query.Del(key)
+			}
+		}
+		parsed.RawQuery = query.Encode()
+	}
 	return parsed.String(), nil
 }
 
 func articleID(canonicalURL string) string {
-	sum := sha256.Sum256([]byte(canonicalURL))
+	key := canonicalURL
+	if parsed, err := url.Parse(canonicalURL); err == nil {
+		parsed.Scheme = "https"
+		parsed.Host = strings.TrimPrefix(strings.ToLower(parsed.Host), "www.")
+		if parsed.Path == "/" {
+			parsed.Path = ""
+		}
+		key = parsed.String()
+	}
+	sum := sha256.Sum256([]byte(key))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -209,6 +246,14 @@ func cleanText(value string) string {
 	decoded := html.UnescapeString(value)
 	withoutTags := htmlTagPattern.ReplaceAllString(decoded, " ")
 	return strings.Join(strings.Fields(withoutTags), " ")
+}
+
+func truncateRunes(value string, limit int) string {
+	runes := []rune(value)
+	if len(runes) <= limit {
+		return value
+	}
+	return string(runes[:limit])
 }
 
 func parseFeedTime(value string) *time.Time {

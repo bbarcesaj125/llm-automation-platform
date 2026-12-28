@@ -30,6 +30,20 @@ func (s *stubFetcher) FetchRSS(context.Context, string) ([]domain.Article, error
 	return s.articles, nil
 }
 
+func (s *stubFetcher) FetchHN(context.Context, int, int, int) ([]domain.Article, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
+	return s.articles, nil
+}
+
+func (s *stubFetcher) FetchLobsters(context.Context, int, int) ([]domain.Article, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
+	return s.articles, nil
+}
+
 func newTestHandler(fetcher service.Fetcher) http.Handler {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	svc := service.New(fetcher)

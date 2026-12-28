@@ -132,15 +132,30 @@ components:
       additionalProperties: false
       required:
         - type
-        - url
       properties:
         type:
           type: string
           enum:
             - rss
+            - hn
+            - lobsters
         url:
           type: string
-          minLength: 1
+          description: Feed URL for rss sources.
+        days:
+          type: integer
+          minimum: 1
+          maximum: 30
+          description: Time window in days for hn and lobsters sources.
+        min_points:
+          type: integer
+          minimum: 1
+          description: Minimum points for hn sources.
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: Maximum number of articles to return for a source.
     FetchRequest:
       type: object
       additionalProperties: false
@@ -170,11 +185,21 @@ components:
           type: string
         source:
           type: string
+        discussion_url:
+          type: string
         published_at:
           type: string
           format: date-time
         content:
           type: string
+        points:
+          type: integer
+        comments:
+          type: integer
+        tags:
+          type: array
+          items:
+            type: string
     FetchResponse:
       type: object
       required:

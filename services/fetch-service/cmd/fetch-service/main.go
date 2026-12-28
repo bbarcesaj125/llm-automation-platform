@@ -26,7 +26,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	fetcher := adapters.NewRSSFetcher(cfg.FetchTimeout, 0)
+	fetcher := adapters.NewFetcher(cfg.FetchTimeout, 0)
 	svc := service.New(fetcher)
 	apiHandler := fetchapi.NewHandler(svc, logger)
 

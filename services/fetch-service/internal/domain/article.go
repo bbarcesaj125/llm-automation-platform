@@ -3,15 +3,22 @@ package domain
 import "time"
 
 type Source struct {
-	Type string
-	URL  string
+	Type      string
+	URL       string
+	Days      int
+	MinPoints int
+	Limit     int
 }
 
 type Article struct {
-	ID          string
-	Title       string
-	URL         string
-	Source      string
-	PublishedAt *time.Time
-	Content     string
+	ID            string
+	Title         string
+	URL           string
+	Source        string
+	DiscussionURL string
+	PublishedAt   *time.Time
+	Content       string
+	Points        int
+	Comments      int
+	Tags          []string
 }

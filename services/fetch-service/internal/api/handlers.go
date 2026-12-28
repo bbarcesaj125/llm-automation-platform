@@ -29,8 +29,11 @@ func (h *Handler) Register(mux *http.ServeMux) {
 }
 
 type sourceInput struct {
-	Type string `json:"type"`
-	URL  string `json:"url"`
+	Type      string `json:"type"`
+	URL       string `json:"url,omitempty"`
+	Days      int    `json:"days,omitempty"`
+	MinPoints int    `json:"min_points,omitempty"`
+	Limit     int    `json:"limit,omitempty"`
 }
 
 type fetchRequest struct {
@@ -38,12 +41,16 @@ type fetchRequest struct {
 }
 
 type articleResponse struct {
-	ID          string     `json:"id"`
-	Title       string     `json:"title"`
-	URL         string     `json:"url"`
-	Source      string     `json:"source"`
-	PublishedAt *time.Time `json:"published_at,omitempty"`
-	Content     string     `json:"content"`
+	ID            string     `json:"id"`
+	Title         string     `json:"title"`
+	URL           string     `json:"url"`
+	Source        string     `json:"source"`
+	DiscussionURL string     `json:"discussion_url,omitempty"`
+	PublishedAt   *time.Time `json:"published_at,omitempty"`
+	Content       string     `json:"content"`
+	Points        int        `json:"points,omitempty"`
+	Comments      int        `json:"comments,omitempty"`
+	Tags          []string   `json:"tags,omitempty"`
 }
 
 type fetchResponse struct {
@@ -64,7 +71,13 @@ func (h *Handler) fetch(w http.ResponseWriter, r *http.Request) {
 
 	sources := make([]domain.Source, 0, len(request.Sources))
 	for _, source := range request.Sources {
-		sources = append(sources, domain.Source{Type: source.Type, URL: source.URL})
+		sources = append(sources, domain.Source{
+			Type:      source.Type,
+			URL:       source.URL,
+			Days:      source.Days,
+			MinPoints: source.MinPoints,
+			Limit:     source.Limit,
+		})
 	}
 	articles, err := h.service.Fetch(r.Context(), sources)
 	if err != nil {
@@ -75,12 +88,16 @@ func (h *Handler) fetch(w http.ResponseWriter, r *http.Request) {
 	response := make([]articleResponse, 0, len(articles))
 	for _, article := range articles {
 		response = append(response, articleResponse{
-			ID:          article.ID,
-			Title:       article.Title,
-			URL:         article.URL,
-			Source:      article.Source,
-			PublishedAt: article.PublishedAt,
-			Content:     article.Content,
+			ID:            article.ID,
+			Title:         article.Title,
+			URL:           article.URL,
+			Source:        article.Source,
+			DiscussionURL: article.DiscussionURL,
+			PublishedAt:   article.PublishedAt,
+			Content:       article.Content,
+			Points:        article.Points,
+			Comments:      article.Comments,
+			Tags:          article.Tags,
 		})
 	}
 	httpserver.WriteJSON(w, http.StatusOK, fetchResponse{Articles: response})
@@ -118,7 +135,7 @@ func statusForErrorCode(code string) int {
 		return http.StatusBadRequest
 	case "fetch_timeout":
 		return http.StatusGatewayTimeout
-	case "fetch_invalid_feed", "fetch_upstream_error", "fetch_failed", "fetch_response_too_large", "fetch_network_error":
+	case "fetch_invalid_feed", "fetch_invalid_response", "fetch_upstream_error", "fetch_failed", "fetch_response_too_large", "fetch_network_error":
 		return http.StatusBadGateway
 	default:
 		return http.StatusInternalServerError

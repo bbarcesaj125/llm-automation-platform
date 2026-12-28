@@ -99,7 +99,7 @@ func TestParseFeedInvalid(t *testing.T) {
 }
 
 func TestFetchRSSBlockedURLs(t *testing.T) {
-	fetcher := NewRSSFetcher(time.Second, 1024)
+	fetcher := NewFetcher(time.Second, 1024)
 	blocked := []string{
 		"file:///etc/passwd",
 		"http://localhost:8080/feed",
@@ -125,7 +125,7 @@ func TestFetchRSSSuccess(t *testing.T) {
 	}))
 	defer server.Close()
 
-	fetcher := NewRSSFetcher(time.Second, 0)
+	fetcher := NewFetcher(time.Second, 0)
 	fetcher.allowPrivate = true
 	articles, err := fetcher.FetchRSS(context.Background(), server.URL+"/feed.xml")
 	if err != nil {
@@ -152,7 +152,7 @@ func TestFetchRSSStatusAndSizeErrors(t *testing.T) {
 	}))
 	defer server.Close()
 
-	fetcher := NewRSSFetcher(time.Second, 1024)
+	fetcher := NewFetcher(time.Second, 1024)
 	fetcher.allowPrivate = true
 
 	_, err := fetcher.FetchRSS(context.Background(), server.URL+"/not-found")
@@ -166,6 +166,99 @@ func TestFetchRSSStatusAndSizeErrors(t *testing.T) {
 	_, err = fetcher.FetchRSS(context.Background(), server.URL+"/large")
 	if !hasCode(err, "fetch_response_too_large") {
 		t.Fatalf("large error = %#v", err)
+	}
+}
+
+func TestFetchHN(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("tags") != "story" {
+			t.Errorf("tags = %q", r.URL.Query().Get("tags"))
+		}
+		if !strings.Contains(r.URL.Query().Get("numericFilters"), "points>=100") {
+			t.Errorf("numericFilters = %q", r.URL.Query().Get("numericFilters"))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"hits":[
+			{"objectID":"111","title":"HN Link Story","url":"https://example.com/story?utm_source=hn","points":250,"num_comments":80,"created_at":"2026-12-27T10:00:00Z"},
+			{"objectID":"222","title":"Ask HN: Something","url":"","points":120,"num_comments":40,"created_at":"2026-12-27T11:00:00Z"}
+		]}`))
+	}))
+	defer server.Close()
+
+	fetcher := NewFetcher(time.Second, 0)
+	fetcher.allowPrivate = true
+	fetcher.hnSearchURL = server.URL + "/search"
+	articles, err := fetcher.FetchHN(context.Background(), 7, 100, 10)
+	if err != nil {
+		t.Fatalf("FetchHN returned error: %v", err)
+	}
+	if len(articles) != 2 {
+		t.Fatalf("articles = %d, want 2", len(articles))
+	}
+	first := articles[0]
+	if first.Title != "HN Link Story" || first.URL != "https://example.com/story" || first.Source != "Hacker News" {
+		t.Fatalf("unexpected first article: %+v", first)
+	}
+	if first.Points != 250 || first.Comments != 80 || first.DiscussionURL != "https://news.ycombinator.com/item?id=111" {
+		t.Fatalf("unexpected HN metadata: %+v", first)
+	}
+	if articles[1].URL != "https://news.ycombinator.com/item?id=222" {
+		t.Fatalf("Ask HN URL = %q", articles[1].URL)
+	}
+}
+
+func TestFetchLobsters(t *testing.T) {
+	now := time.Now().UTC()
+	fresh := now.Add(-24 * time.Hour).Format(time.RFC3339)
+	old := now.Add(-10 * 24 * time.Hour).Format(time.RFC3339)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/hottest.json":
+			_, _ = w.Write([]byte(`[
+				{"short_id":"abc","created_at":"` + fresh + `","title":"Lobsters Hot","url":"https://example.com/hot","score":80,"comment_count":20,"description_plain":"Hot description","tags":["go","systems"],"comments_url":"https://lobste.rs/s/abc"},
+				{"short_id":"old","created_at":"` + old + `","title":"Old Story","url":"https://example.com/old","score":500,"comment_count":100,"tags":[]}
+			]`))
+		case "/newest.json":
+			_, _ = w.Write([]byte(`[
+				{"short_id":"def","created_at":"` + fresh + `","title":"Lobsters New","url":"https://example.com/new","score":30,"comment_count":5,"description":"<p>New description</p>","tags":["rust"],"comments_url":"https://lobste.rs/s/def"}
+			]`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	fetcher := NewFetcher(time.Second, 0)
+	fetcher.allowPrivate = true
+	fetcher.lobstersHottest = server.URL + "/hottest.json"
+	fetcher.lobstersNewest = server.URL + "/newest.json"
+	articles, err := fetcher.FetchLobsters(context.Background(), 7, 10)
+	if err != nil {
+		t.Fatalf("FetchLobsters returned error: %v", err)
+	}
+	if len(articles) != 2 {
+		t.Fatalf("articles = %d, want 2", len(articles))
+	}
+	if articles[0].Title != "Lobsters Hot" || articles[0].Points != 80 || articles[0].Comments != 20 || articles[0].Content != "Hot description" {
+		t.Fatalf("unexpected first article: %+v", articles[0])
+	}
+	if len(articles[0].Tags) != 2 || articles[1].Content != "New description" {
+		t.Fatalf("unexpected metadata: %+v", articles)
+	}
+}
+
+func TestArticleIDNormalizesSchemeAndTracking(t *testing.T) {
+	a, err := canonicalizeURL("http://www.Example.com/post/?utm_source=hn&x=1#frag", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := canonicalizeURL("https://example.com/post?x=1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if articleID(a) != articleID(b) {
+		t.Fatalf("IDs differ for equivalent URLs: %s vs %s", articleID(a), articleID(b))
 	}
 }
 

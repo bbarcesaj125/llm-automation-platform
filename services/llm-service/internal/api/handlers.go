@@ -30,16 +30,17 @@ func (h *Handler) Register(mux *http.ServeMux) {
 }
 
 type articleInput struct {
-	ID            string     `json:"id"`
-	Title         string     `json:"title,omitempty"`
-	URL           string     `json:"url,omitempty"`
-	Source        string     `json:"source,omitempty"`
-	DiscussionURL string     `json:"discussion_url,omitempty"`
-	PublishedAt   *time.Time `json:"published_at,omitempty"`
-	Content       string     `json:"content"`
-	Points        int        `json:"points,omitempty"`
-	Comments      int        `json:"comments,omitempty"`
-	Tags          []string   `json:"tags,omitempty"`
+	ID                string     `json:"id"`
+	Title             string     `json:"title,omitempty"`
+	URL               string     `json:"url,omitempty"`
+	Source            string     `json:"source,omitempty"`
+	DiscussionURL     string     `json:"discussion_url,omitempty"`
+	PublishedAt       *time.Time `json:"published_at,omitempty"`
+	Content           string     `json:"content"`
+	DiscussionExcerpt string     `json:"discussion_excerpt,omitempty"`
+	Points            int        `json:"points,omitempty"`
+	Comments          int        `json:"comments,omitempty"`
+	Tags              []string   `json:"tags,omitempty"`
 }
 
 type articlesRequest struct {
@@ -65,8 +66,9 @@ type rankArticlesResponse struct {
 }
 
 type summarizedArticleResponse struct {
-	ArticleID string `json:"article_id"`
-	Summary   string `json:"summary"`
+	ArticleID         string `json:"article_id"`
+	Summary           string `json:"summary"`
+	DiscussionSummary string `json:"discussion_summary,omitempty"`
 }
 
 type summarizeArticlesResponse struct {
@@ -78,16 +80,17 @@ func toDomainArticles(inputs []articleInput) []domain.Article {
 	articles := make([]domain.Article, 0, len(inputs))
 	for _, input := range inputs {
 		articles = append(articles, domain.Article{
-			ID:            input.ID,
-			Title:         input.Title,
-			URL:           input.URL,
-			Source:        input.Source,
-			DiscussionURL: input.DiscussionURL,
-			PublishedAt:   input.PublishedAt,
-			Content:       input.Content,
-			Points:        input.Points,
-			Comments:      input.Comments,
-			Tags:          input.Tags,
+			ID:                input.ID,
+			Title:             input.Title,
+			URL:               input.URL,
+			Source:            input.Source,
+			DiscussionURL:     input.DiscussionURL,
+			PublishedAt:       input.PublishedAt,
+			Content:           input.Content,
+			DiscussionExcerpt: input.DiscussionExcerpt,
+			Points:            input.Points,
+			Comments:          input.Comments,
+			Tags:              input.Tags,
 		})
 	}
 	return articles
@@ -150,8 +153,9 @@ func (h *Handler) summarizeArticles(w http.ResponseWriter, r *http.Request) {
 	summaries := make([]summarizedArticleResponse, 0, len(result.Summaries))
 	for _, summary := range result.Summaries {
 		summaries = append(summaries, summarizedArticleResponse{
-			ArticleID: summary.ArticleID,
-			Summary:   summary.Summary,
+			ArticleID:         summary.ArticleID,
+			Summary:           summary.Summary,
+			DiscussionSummary: summary.DiscussionSummary,
 		})
 	}
 	httpserver.WriteJSON(w, http.StatusOK, summarizeArticlesResponse{

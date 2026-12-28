@@ -12,11 +12,14 @@ import (
 )
 
 const (
-	DefaultPromptVersion      = "v2"
-	rankCapability            = "rank_articles"
-	summarizeCapability       = "summarize_articles"
-	rankPromptContentLen      = 700
-	summarizePromptContentLen = 1800
+	DefaultRankPromptVersion      = "v2"
+	DefaultSummarizePromptVersion = "v3"
+	rankCapability                = "rank_articles"
+	summarizeCapability           = "summarize_articles"
+	rankPromptContentLen          = 700
+	summarizePromptContentLen     = 1800
+	summarizeDiscussionLen        = 1500
+	maxDiscussionSummaryLen       = 300
 )
 
 type GenerateRequest struct {
@@ -68,7 +71,7 @@ func New(provider Provider, prompts PromptLoader) *Service {
 }
 
 func (s *Service) RankArticles(ctx context.Context, articles []domain.Article, promptVersion string) (domain.RankResult, Metadata, error) {
-	version, err := normalizePromptVersion(promptVersion)
+	version, err := normalizePromptVersion(promptVersion, DefaultRankPromptVersion)
 	if err != nil {
 		return domain.RankResult{}, Metadata{}, err
 	}
@@ -129,7 +132,7 @@ func (s *Service) RankArticles(ctx context.Context, articles []domain.Article, p
 }
 
 func (s *Service) SummarizeArticles(ctx context.Context, articles []domain.Article, promptVersion string) (domain.SummarizeResult, Metadata, error) {
-	version, err := normalizePromptVersion(promptVersion)
+	version, err := normalizePromptVersion(promptVersion, DefaultSummarizePromptVersion)
 	if err != nil {
 		return domain.SummarizeResult{}, Metadata{}, err
 	}
@@ -148,14 +151,19 @@ func (s *Service) SummarizeArticles(ctx context.Context, articles []domain.Artic
 
 	var payload struct {
 		Summaries []struct {
-			ArticleID string `json:"article_id"`
-			Summary   string `json:"summary"`
+			ArticleID         string `json:"article_id"`
+			Summary           string `json:"summary"`
+			DiscussionSummary string `json:"discussion_summary"`
 		} `json:"summaries"`
 	}
 	if err := json.Unmarshal([]byte(generated), &payload); err != nil {
 		return domain.SummarizeResult{}, Metadata{}, NewError("llm_invalid_output", "LLM output was not valid JSON", true)
 	}
 
+	hasDiscussion := make(map[string]bool, len(articles))
+	for _, article := range articles {
+		hasDiscussion[article.ID] = strings.TrimSpace(article.DiscussionExcerpt) != ""
+	}
 	seen := make(map[string]struct{}, len(payload.Summaries))
 	summaries := make([]domain.SummarizedArticle, 0, len(payload.Summaries))
 	for _, item := range payload.Summaries {
@@ -173,9 +181,17 @@ func (s *Service) SummarizeArticles(ctx context.Context, articles []domain.Artic
 		if strings.TrimSpace(item.Summary) == "" || utf8.RuneCountInString(item.Summary) > 300 {
 			return domain.SummarizeResult{}, Metadata{}, NewError("llm_invalid_output", "LLM summary must be 1-300 characters", true)
 		}
+		discussionSummary := ""
+		if hasDiscussion[realID] {
+			if strings.TrimSpace(item.DiscussionSummary) == "" || utf8.RuneCountInString(item.DiscussionSummary) > maxDiscussionSummaryLen {
+				return domain.SummarizeResult{}, Metadata{}, NewError("llm_invalid_output", "LLM discussion summary must be 1-300 characters", true)
+			}
+			discussionSummary = item.DiscussionSummary
+		}
 		summaries = append(summaries, domain.SummarizedArticle{
-			ArticleID: realID,
-			Summary:   item.Summary,
+			ArticleID:         realID,
+			Summary:           item.Summary,
+			DiscussionSummary: discussionSummary,
 		})
 	}
 	if len(seen) != len(aliases) {
@@ -208,16 +224,17 @@ func (s *Service) generate(ctx context.Context, capability, version, userPrompt 
 }
 
 type promptArticle struct {
-	ID            string   `json:"id"`
-	Title         string   `json:"title,omitempty"`
-	URL           string   `json:"url,omitempty"`
-	Source        string   `json:"source,omitempty"`
-	DiscussionURL string   `json:"discussion_url,omitempty"`
-	PublishedAt   string   `json:"published_at,omitempty"`
-	Content       string   `json:"content,omitempty"`
-	Points        int      `json:"points,omitempty"`
-	Comments      int      `json:"comments,omitempty"`
-	Tags          []string `json:"tags,omitempty"`
+	ID                string   `json:"id"`
+	Title             string   `json:"title,omitempty"`
+	URL               string   `json:"url,omitempty"`
+	Source            string   `json:"source,omitempty"`
+	DiscussionURL     string   `json:"discussion_url,omitempty"`
+	PublishedAt       string   `json:"published_at,omitempty"`
+	Content           string   `json:"content,omitempty"`
+	DiscussionExcerpt string   `json:"discussion_excerpt,omitempty"`
+	Points            int      `json:"points,omitempty"`
+	Comments          int      `json:"comments,omitempty"`
+	Tags              []string `json:"tags,omitempty"`
 }
 
 func buildUserPrompt(articles []domain.Article, maxContentLen int) (string, map[string]string, error) {
@@ -227,15 +244,16 @@ func buildUserPrompt(articles []domain.Article, maxContentLen int) (string, map[
 		alias := fmt.Sprintf("a%d", i+1)
 		aliases[alias] = article.ID
 		item := promptArticle{
-			ID:            alias,
-			Title:         article.Title,
-			URL:           article.URL,
-			Source:        article.Source,
-			DiscussionURL: article.DiscussionURL,
-			Content:       truncateRunes(article.Content, maxContentLen),
-			Points:        article.Points,
-			Comments:      article.Comments,
-			Tags:          article.Tags,
+			ID:                alias,
+			Title:             article.Title,
+			URL:               article.URL,
+			Source:            article.Source,
+			DiscussionURL:     article.DiscussionURL,
+			Content:           truncateRunes(article.Content, maxContentLen),
+			DiscussionExcerpt: truncateRunes(article.DiscussionExcerpt, summarizeDiscussionLen),
+			Points:            article.Points,
+			Comments:          article.Comments,
+			Tags:              article.Tags,
 		}
 		if article.PublishedAt != nil {
 			item.PublishedAt = article.PublishedAt.UTC().Format("2006-01-02T15:04:05Z")
@@ -274,10 +292,10 @@ func validateArticles(articles []domain.Article) error {
 	return nil
 }
 
-func normalizePromptVersion(version string) (string, error) {
+func normalizePromptVersion(version, defaultVersion string) (string, error) {
 	version = strings.TrimSpace(version)
 	if version == "" {
-		return DefaultPromptVersion, nil
+		return defaultVersion, nil
 	}
 	if len(version) < 2 || len(version) > 16 || version[0] != 'v' {
 		return "", NewError("invalid_request", "prompt_version must look like v1", false)

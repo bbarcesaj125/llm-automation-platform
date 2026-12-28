@@ -190,6 +190,8 @@ components:
           format: date-time
         content:
           type: string
+        discussion_excerpt:
+          type: string
         points:
           type: integer
         comments:
@@ -212,7 +214,7 @@ components:
         prompt_version:
           type: string
           pattern: '^v[0-9]+$'
-          description: Prompt version to load; defaults to v2.
+          description: Prompt version to load; defaults to v2 for ranking and v3 for summarization.
     Metadata:
       type: object
       required:
@@ -266,6 +268,9 @@ components:
         summary:
           type: string
           minLength: 1
+          maxLength: 300
+        discussion_summary:
+          type: string
           maxLength: 300
     SummarizeArticlesResponse:
       type: object

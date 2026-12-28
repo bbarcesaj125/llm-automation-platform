@@ -149,6 +149,35 @@ func TestSummarizeArticlesSuccess(t *testing.T) {
 	}
 }
 
+func TestSummarizeArticlesDiscussionSummary(t *testing.T) {
+	articles := []domain.Article{
+		{ID: "a1", Title: "First", DiscussionExcerpt: "Commenters debated the performance trade-offs."},
+	}
+	provider := &fakeProvider{response: GenerateResponse{
+		Content:  `{"summaries":[{"article_id":"a1","summary":"Alpha summary","discussion_summary":"Commenters debated performance trade-offs."}]}`,
+		Provider: "openrouter",
+		Model:    "test-model",
+	}}
+	loader := &fakePromptLoader{prompt: "summary prompt"}
+	svc := New(provider, loader)
+
+	result, metadata, err := svc.SummarizeArticles(context.Background(), articles, "")
+	if err != nil {
+		t.Fatalf("SummarizeArticles returned error: %v", err)
+	}
+	if loader.version != "v3" || metadata.PromptVersion != "v3" {
+		t.Fatalf("prompt version = %q / %q, want v3", loader.version, metadata.PromptVersion)
+	}
+	if result.Summaries[0].DiscussionSummary != "Commenters debated performance trade-offs." {
+		t.Fatalf("discussion summary = %q", result.Summaries[0].DiscussionSummary)
+	}
+
+	provider.response.Content = `{"summaries":[{"article_id":"a1","summary":"Alpha summary"}]}`
+	if _, _, err := svc.SummarizeArticles(context.Background(), articles, ""); !hasCode(err, "llm_invalid_output") {
+		t.Fatalf("missing discussion summary error = %v", err)
+	}
+}
+
 func TestSummarizeArticlesInvalidOutput(t *testing.T) {
 	provider := &fakeProvider{response: GenerateResponse{Content: `{"summaries":[{"article_id":"a1","summary":"ok"}]}`}}
 	svc := New(provider, &fakePromptLoader{prompt: "prompt"})

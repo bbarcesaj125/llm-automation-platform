@@ -55,6 +55,9 @@ Produced by `llm-service` from enriched ranked articles and prompt
 - summary per `article_id`
 - optional `discussion_summary` when Hacker News comment excerpts were
   enriched for the article
+- category label per article (`ai`, `security`, `open-source`,
+  `engineering`, `science`, `policy`, `other`)
+- a 1–2 sentence `editorial_intro` for the weekly issue
 - structured output validated against the service schema
 
 ### Newsletter
@@ -74,6 +77,7 @@ Node-RED persists state through `workflow-service` under these top-level keys:
   "articles": [],
   "ranked_articles": [],
   "summaries": [],
+  "editorial_intro": "",
   "newsletter": {
     "html": ""
   }

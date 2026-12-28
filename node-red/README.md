@@ -47,6 +47,8 @@ Service URLs come from environment variables (`WORKFLOW_SERVICE_URL`,
 - Before summarization, the top selected articles are sent through
   `fetch-service` enrichment for sparse page content and substantial HN comment
   discussions.
+- Summarization produces per-article categories and an editorial intro; the
+  top-ranked article is rendered as the featured card in the email.
 - Email delivery is a required workflow step after persisting the rendered
   newsletter; failures route through the normal failure handler.
 - Keep retry policy visible in the flow and respect the API `retryable` flag.

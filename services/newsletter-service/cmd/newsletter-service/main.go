@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -15,7 +16,11 @@ import (
 )
 
 func main() {
-	cfg := config.Load()
+	cfg, err := config.Load()
+	if err != nil {
+		slog.Error("load config", "service", "newsletter-service", "error", err)
+		os.Exit(1)
+	}
 	logger := logging.New("newsletter-service", cfg.LogLevel)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -26,7 +31,16 @@ func main() {
 		logger.Error("init newsletter renderer", "error", err)
 		os.Exit(1)
 	}
-	svc := service.New(renderer)
+	sender := adapters.NewSMTPClient(
+		cfg.SMTPHost,
+		cfg.SMTPPort,
+		cfg.SMTPTLSMode,
+		cfg.SMTPUsername,
+		cfg.SMTPPassword,
+		cfg.SMTPFrom,
+		cfg.SMTPTimeout,
+	)
+	svc := service.New(renderer, sender)
 	apiHandler := newsletterapi.NewHandler(svc, logger)
 
 	handler := httpserver.NewHandlerWithRoutes("newsletter-service", logger, nil, apiHandler.Register)

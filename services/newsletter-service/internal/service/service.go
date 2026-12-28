@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"net/mail"
 	"net/url"
 	"strings"
 	"unicode/utf8"
@@ -15,6 +16,7 @@ const (
 	maxSectionTitle = 300
 	maxSummary      = 2000
 	maxURLLength    = 2048
+	maxRecipients   = 20
 )
 
 type Error struct {
@@ -35,12 +37,17 @@ type Renderer interface {
 	Render(ctx context.Context, newsletter domain.Newsletter) (string, error)
 }
 
-type Service struct {
-	renderer Renderer
+type Sender interface {
+	Send(ctx context.Context, message domain.EmailMessage) (int, error)
 }
 
-func New(renderer Renderer) *Service {
-	return &Service{renderer: renderer}
+type Service struct {
+	renderer Renderer
+	sender   Sender
+}
+
+func New(renderer Renderer, sender Sender) *Service {
+	return &Service{renderer: renderer, sender: sender}
 }
 
 func (s *Service) Build(ctx context.Context, newsletter domain.Newsletter) (string, error) {
@@ -53,6 +60,41 @@ func (s *Service) Build(ctx context.Context, newsletter domain.Newsletter) (stri
 		return "", NewError("render_failed", "failed to render newsletter", false)
 	}
 	return html, nil
+}
+
+func (s *Service) SendNewsletter(ctx context.Context, message domain.EmailMessage) (int, error) {
+	normalized, err := validateEmailMessage(message)
+	if err != nil {
+		return 0, err
+	}
+	return s.sender.Send(ctx, normalized)
+}
+
+func validateEmailMessage(message domain.EmailMessage) (domain.EmailMessage, error) {
+	subject := strings.TrimSpace(message.Subject)
+	if subject == "" || utf8.RuneCountInString(subject) > maxTitleLength || strings.ContainsAny(subject, "\r\n") {
+		return domain.EmailMessage{}, NewError("invalid_request", "subject must be 1-200 characters without newlines", false)
+	}
+	if strings.TrimSpace(message.HTML) == "" {
+		return domain.EmailMessage{}, NewError("invalid_request", "html must not be empty", false)
+	}
+	if len(message.To) == 0 || len(message.To) > maxRecipients {
+		return domain.EmailMessage{}, NewError("invalid_request", "to must contain 1-20 recipients", false)
+	}
+	recipients := make([]string, 0, len(message.To))
+	for _, raw := range message.To {
+		address := strings.TrimSpace(raw)
+		parsed, err := mail.ParseAddress(address)
+		if err != nil || parsed.Address != address || strings.ContainsAny(address, "\r\n") {
+			return domain.EmailMessage{}, NewError("invalid_request", "invalid recipient email address", false)
+		}
+		recipients = append(recipients, parsed.Address)
+	}
+	return domain.EmailMessage{
+		To:      recipients,
+		Subject: subject,
+		HTML:    message.HTML,
+	}, nil
 }
 
 func validateAndNormalize(newsletter domain.Newsletter) (domain.Newsletter, error) {

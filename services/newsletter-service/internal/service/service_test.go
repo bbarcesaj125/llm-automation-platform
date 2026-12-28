@@ -23,6 +23,19 @@ func (s *stubRenderer) Render(_ context.Context, newsletter domain.Newsletter) (
 	return s.result, nil
 }
 
+type stubSender struct {
+	got domain.EmailMessage
+	err error
+}
+
+func (s *stubSender) Send(_ context.Context, message domain.EmailMessage) (int, error) {
+	s.got = message
+	if s.err != nil {
+		return 0, s.err
+	}
+	return len(message.To), nil
+}
+
 func sampleNewsletter() domain.Newsletter {
 	return domain.Newsletter{
 		Title: " Weekly Update ",
@@ -37,7 +50,7 @@ func sampleNewsletter() domain.Newsletter {
 
 func TestBuildNormalizesAndRenders(t *testing.T) {
 	renderer := &stubRenderer{result: "<html>ok</html>"}
-	svc := New(renderer)
+	svc := New(renderer, &stubSender{})
 
 	html, err := svc.Build(context.Background(), sampleNewsletter())
 	if err != nil {
@@ -52,7 +65,7 @@ func TestBuildNormalizesAndRenders(t *testing.T) {
 }
 
 func TestBuildValidationErrors(t *testing.T) {
-	svc := New(&stubRenderer{})
+	svc := New(&stubRenderer{}, &stubSender{})
 	tests := []struct {
 		name       string
 		newsletter domain.Newsletter
@@ -78,10 +91,47 @@ func TestBuildValidationErrors(t *testing.T) {
 }
 
 func TestBuildRendererError(t *testing.T) {
-	svc := New(&stubRenderer{err: errors.New("boom")})
+	svc := New(&stubRenderer{err: errors.New("boom")}, &stubSender{})
 	_, err := svc.Build(context.Background(), sampleNewsletter())
 	var appErr *Error
 	if !errors.As(err, &appErr) || appErr.Code != "render_failed" {
 		t.Fatalf("error = %#v, want render_failed", err)
+	}
+}
+
+func TestSendNewsletterValidationAndDelegation(t *testing.T) {
+	sender := &stubSender{}
+	svc := New(&stubRenderer{}, sender)
+
+	count, err := svc.SendNewsletter(context.Background(), domain.EmailMessage{
+		To:      []string{" first@example.com ", "second@example.com"},
+		Subject: " Weekly ",
+		HTML:    "<html>body</html>",
+	})
+	if err != nil {
+		t.Fatalf("SendNewsletter returned error: %v", err)
+	}
+	if count != 2 || sender.got.Subject != "Weekly" || sender.got.To[0] != "first@example.com" {
+		t.Fatalf("unexpected send: count=%d message=%+v", count, sender.got)
+	}
+
+	tests := []struct {
+		name    string
+		message domain.EmailMessage
+	}{
+		{name: "empty recipients", message: domain.EmailMessage{Subject: "s", HTML: "h"}},
+		{name: "invalid recipient", message: domain.EmailMessage{To: []string{"not-an-email"}, Subject: "s", HTML: "h"}},
+		{name: "empty subject", message: domain.EmailMessage{To: []string{"a@example.com"}, HTML: "h"}},
+		{name: "newline subject", message: domain.EmailMessage{To: []string{"a@example.com"}, Subject: "a\r\nb", HTML: "h"}},
+		{name: "empty html", message: domain.EmailMessage{To: []string{"a@example.com"}, Subject: "s"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := svc.SendNewsletter(context.Background(), test.message)
+			var appErr *Error
+			if !errors.As(err, &appErr) || appErr.Code != "invalid_request" {
+				t.Fatalf("error = %#v, want invalid_request", err)
+			}
+		})
 	}
 }

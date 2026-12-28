@@ -1,15 +1,63 @@
 package config
 
-import platformconfig "github.com/bbarcesaj125/llm-automation-platform/internal/platform/config"
+import (
+	"fmt"
+	"net/mail"
+	"strconv"
+	"strings"
+	"time"
+
+	platformconfig "github.com/bbarcesaj125/llm-automation-platform/internal/platform/config"
+)
 
 type Config struct {
-	HTTPAddr string
-	LogLevel string
+	HTTPAddr     string
+	LogLevel     string
+	SMTPHost     string
+	SMTPPort     int
+	SMTPTLSMode  string
+	SMTPUsername string
+	SMTPPassword string
+	SMTPFrom     string
+	SMTPTimeout  time.Duration
 }
 
-func Load() Config {
-	return Config{
-		HTTPAddr: platformconfig.String("HTTP_ADDR", ":8083"),
-		LogLevel: platformconfig.String("LOG_LEVEL", "info"),
+func Load() (Config, error) {
+	username, err := platformconfig.Required("SMTP_USERNAME")
+	if err != nil {
+		return Config{}, err
 	}
+	password, err := platformconfig.Required("SMTP_PASSWORD")
+	if err != nil {
+		return Config{}, err
+	}
+	timeout, err := platformconfig.Duration("SMTP_TIMEOUT", 30*time.Second)
+	if err != nil {
+		return Config{}, err
+	}
+	portRaw := platformconfig.String("SMTP_PORT", "587")
+	port, err := strconv.Atoi(portRaw)
+	if err != nil || port <= 0 || port > 65535 {
+		return Config{}, fmt.Errorf("SMTP_PORT must be a valid port")
+	}
+	tlsMode := platformconfig.String("SMTP_TLS_MODE", "starttls")
+	if tlsMode != "starttls" && tlsMode != "tls" {
+		return Config{}, fmt.Errorf("SMTP_TLS_MODE must be starttls or tls")
+	}
+	from := platformconfig.String("SMTP_FROM", username)
+	parsedFrom, err := mail.ParseAddress(from)
+	if err != nil || parsedFrom.Address != from || strings.ContainsAny(from, "\r\n") {
+		return Config{}, fmt.Errorf("SMTP_FROM must be a valid email address")
+	}
+	return Config{
+		HTTPAddr:     platformconfig.String("HTTP_ADDR", ":8083"),
+		LogLevel:     platformconfig.String("LOG_LEVEL", "info"),
+		SMTPHost:     platformconfig.String("SMTP_HOST", "smtp-mail.outlook.com"),
+		SMTPPort:     port,
+		SMTPTLSMode:  tlsMode,
+		SMTPUsername: username,
+		SMTPPassword: password,
+		SMTPFrom:     from,
+		SMTPTimeout:  timeout,
+	}, nil
 }

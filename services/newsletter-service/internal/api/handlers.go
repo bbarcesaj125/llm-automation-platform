@@ -25,6 +25,7 @@ func NewHandler(svc *service.Service, logger *slog.Logger) *Handler {
 
 func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/build-newsletter", h.buildNewsletter)
+	mux.HandleFunc("POST /v1/send-newsletter", h.sendNewsletter)
 }
 
 type sectionInput struct {
@@ -41,6 +42,17 @@ type buildRequest struct {
 
 type buildResponse struct {
 	HTML string `json:"html"`
+}
+
+type sendNewsletterRequest struct {
+	To      []string `json:"to"`
+	Subject string   `json:"subject"`
+	HTML    string   `json:"html"`
+}
+
+type sendNewsletterResponse struct {
+	Status         string `json:"status"`
+	RecipientCount int    `json:"recipient_count"`
 }
 
 func (h *Handler) buildNewsletter(w http.ResponseWriter, r *http.Request) {
@@ -72,6 +84,32 @@ func (h *Handler) buildNewsletter(w http.ResponseWriter, r *http.Request) {
 	httpserver.WriteJSON(w, http.StatusOK, buildResponse{HTML: html})
 }
 
+func (h *Handler) sendNewsletter(w http.ResponseWriter, r *http.Request) {
+	const operation = "send_newsletter"
+
+	if _, ok := h.requireCorrelation(w, r, operation); !ok {
+		return
+	}
+	var request sendNewsletterRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		h.writeDecodeError(w, r, operation, err)
+		return
+	}
+	count, err := h.service.SendNewsletter(r.Context(), domain.EmailMessage{
+		To:      request.To,
+		Subject: request.Subject,
+		HTML:    request.HTML,
+	})
+	if err != nil {
+		h.writeServiceError(w, r, operation, err)
+		return
+	}
+	httpserver.WriteJSON(w, http.StatusOK, sendNewsletterResponse{
+		Status:         "sent",
+		RecipientCount: count,
+	})
+}
+
 func (h *Handler) requireCorrelation(w http.ResponseWriter, r *http.Request, operation string) (httpserver.Correlation, bool) {
 	correlation := httpserver.CorrelationFromContext(r.Context())
 	if validationErr := httpserver.ValidateCorrelation(correlation, true); validationErr != nil {
@@ -84,10 +122,7 @@ func (h *Handler) requireCorrelation(w http.ResponseWriter, r *http.Request, ope
 func (h *Handler) writeServiceError(w http.ResponseWriter, r *http.Request, operation string, err error) {
 	var appErr *service.Error
 	if errors.As(err, &appErr) {
-		status := http.StatusInternalServerError
-		if appErr.Code == "invalid_request" {
-			status = http.StatusBadRequest
-		}
+		status := statusForErrorCode(appErr.Code)
 		h.writeError(w, r, operation, status, appErr.Code, appErr.Message, appErr.Retryable)
 		return
 	}
@@ -100,6 +135,19 @@ func (h *Handler) writeServiceError(w http.ResponseWriter, r *http.Request, oper
 		"error", err,
 	)
 	httpserver.WriteError(w, http.StatusInternalServerError, "internal_error", "internal server error", true)
+}
+
+func statusForErrorCode(code string) int {
+	switch code {
+	case "invalid_request":
+		return http.StatusBadRequest
+	case "email_timeout":
+		return http.StatusGatewayTimeout
+	case "email_unavailable", "email_rejected", "email_auth_failed", "email_tls_failed", "email_tls_unavailable", "email_send_uncertain":
+		return http.StatusBadGateway
+	default:
+		return http.StatusInternalServerError
+	}
 }
 
 func (h *Handler) writeDecodeError(w http.ResponseWriter, r *http.Request, operation string, err error) {

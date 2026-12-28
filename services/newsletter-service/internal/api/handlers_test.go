@@ -29,9 +29,15 @@ func (s *stubRenderer) Render(context.Context, domain.Newsletter) (string, error
 	return s.html, nil
 }
 
+type stubSender struct{}
+
+func (stubSender) Send(_ context.Context, message domain.EmailMessage) (int, error) {
+	return len(message.To), nil
+}
+
 func newTestHandler(renderer service.Renderer) http.Handler {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	svc := service.New(renderer)
+	svc := service.New(renderer, stubSender{})
 	handler := NewHandler(svc, logger)
 	return httpserver.NewHandlerWithRoutes("newsletter-service", logger, nil, handler.Register)
 }
@@ -77,6 +83,40 @@ func TestBuildNewsletterSuccess(t *testing.T) {
 	}
 	if body.HTML != "<html>newsletter</html>" {
 		t.Fatalf("html = %q", body.HTML)
+	}
+}
+
+func TestSendNewsletterSuccess(t *testing.T) {
+	handler := newTestHandler(&stubRenderer{html: "<html></html>"})
+	req := httptest.NewRequest(http.MethodPost, "/v1/send-newsletter", strings.NewReader(`{"to":["a@example.com","b@example.com"],"subject":"Weekly","html":"<html>hi</html>"}`))
+	req.Header.Set(httpserver.RunIDHeader, testRunID)
+	req.Header.Set(httpserver.StepIDHeader, "send-1")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.Bytes())
+	}
+	var body sendNewsletterResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if body.Status != "sent" || body.RecipientCount != 2 {
+		t.Fatalf("unexpected response: %+v", body)
+	}
+}
+
+func TestSendNewsletterRequiresCorrelation(t *testing.T) {
+	handler := newTestHandler(&stubRenderer{html: "<html></html>"})
+	req := httptest.NewRequest(http.MethodPost, "/v1/send-newsletter", strings.NewReader(`{"to":["a@example.com"],"subject":"Weekly","html":"<html>hi</html>"}`))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", rec.Code)
+	}
+	if got := decodeError(t, rec.Body.Bytes()); got.Code != "missing_correlation_header" {
+		t.Fatalf("error code = %q", got.Code)
 	}
 }
 

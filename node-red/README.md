@@ -39,6 +39,8 @@ Service URLs come from environment variables (`WORKFLOW_SERVICE_URL`,
 ## Rules
 
 - Never store credentials or secrets in `flows.json`.
+- `settings.js` disables telemetry/update notifications and Welcome tours so
+  the editor opens without recurring prompts.
 - Send `X-Run-ID` and `X-Step-ID` on workflow-related calls; `POST /v1/runs`
   uses `X-Step-ID` and `Idempotency-Key` without `X-Run-ID`.
 - Persist durable state only through `workflow-service`.

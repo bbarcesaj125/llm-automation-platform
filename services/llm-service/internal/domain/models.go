@@ -30,8 +30,10 @@ type SummarizedArticle struct {
 	ArticleID         string
 	Summary           string
 	DiscussionSummary string
+	Category          string
 }
 
 type SummarizeResult struct {
-	Summaries []SummarizedArticle
+	EditorialIntro string
+	Summaries      []SummarizedArticle
 }

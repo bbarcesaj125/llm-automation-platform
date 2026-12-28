@@ -137,7 +137,7 @@ func TestRankArticlesRejectsInvalidPromptVersion(t *testing.T) {
 
 func TestSummarizeArticlesSuccess(t *testing.T) {
 	provider := &stubProvider{response: service.GenerateResponse{
-		Content:  `{"summaries":[{"article_id":"a1","summary":"Short summary"}]}`,
+		Content:  `{"editorial_intro":"A brief introduction to the week.","summaries":[{"article_id":"a1","summary":"Short summary","category":"engineering"}]}`,
 		Provider: "openrouter",
 		Model:    "test-model",
 	}}
@@ -156,8 +156,11 @@ func TestSummarizeArticlesSuccess(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if len(body.Summaries) != 1 || body.Summaries[0].Summary != "Short summary" {
+	if len(body.Summaries) != 1 || body.Summaries[0].Summary != "Short summary" || body.Summaries[0].Category != "engineering" {
 		t.Fatalf("unexpected response: %+v", body)
+	}
+	if body.EditorialIntro != "A brief introduction to the week." {
+		t.Fatalf("editorial intro = %q", body.EditorialIntro)
 	}
 }
 

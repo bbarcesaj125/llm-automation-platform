@@ -13,14 +13,25 @@ import (
 
 const (
 	DefaultRankPromptVersion      = "v2"
-	DefaultSummarizePromptVersion = "v3"
+	DefaultSummarizePromptVersion = "v4"
 	rankCapability                = "rank_articles"
 	summarizeCapability           = "summarize_articles"
 	rankPromptContentLen          = 700
 	summarizePromptContentLen     = 1800
 	summarizeDiscussionLen        = 1500
 	maxDiscussionSummaryLen       = 300
+	maxEditorialIntroLen          = 400
 )
+
+var allowedCategories = map[string]struct{}{
+	"ai":          {},
+	"security":    {},
+	"open-source": {},
+	"engineering": {},
+	"science":     {},
+	"policy":      {},
+	"other":       {},
+}
 
 type GenerateRequest struct {
 	SystemPrompt string
@@ -150,14 +161,25 @@ func (s *Service) SummarizeArticles(ctx context.Context, articles []domain.Artic
 	}
 
 	var payload struct {
-		Summaries []struct {
+		EditorialIntro string `json:"editorial_intro"`
+		Summaries      []struct {
 			ArticleID         string `json:"article_id"`
 			Summary           string `json:"summary"`
 			DiscussionSummary string `json:"discussion_summary"`
+			Category          string `json:"category"`
 		} `json:"summaries"`
 	}
 	if err := json.Unmarshal([]byte(generated), &payload); err != nil {
 		return domain.SummarizeResult{}, Metadata{}, NewError("llm_invalid_output", "LLM output was not valid JSON", true)
+	}
+
+	versionNumber := promptVersionNumber(version)
+	editorialIntro := strings.TrimSpace(payload.EditorialIntro)
+	if versionNumber >= 4 && editorialIntro == "" {
+		return domain.SummarizeResult{}, Metadata{}, NewError("llm_invalid_output", "LLM editorial intro is required", true)
+	}
+	if utf8.RuneCountInString(editorialIntro) > maxEditorialIntroLen {
+		return domain.SummarizeResult{}, Metadata{}, NewError("llm_invalid_output", "LLM editorial intro must be at most 400 characters", true)
 	}
 
 	hasDiscussion := make(map[string]bool, len(articles))
@@ -188,16 +210,38 @@ func (s *Service) SummarizeArticles(ctx context.Context, articles []domain.Artic
 			}
 			discussionSummary = item.DiscussionSummary
 		}
+		category := strings.ToLower(strings.TrimSpace(item.Category))
+		if category == "" && versionNumber < 4 {
+			category = "other"
+		}
+		if _, ok := allowedCategories[category]; !ok {
+			return domain.SummarizeResult{}, Metadata{}, NewError("llm_invalid_output", "LLM category is invalid", true)
+		}
 		summaries = append(summaries, domain.SummarizedArticle{
 			ArticleID:         realID,
 			Summary:           item.Summary,
 			DiscussionSummary: discussionSummary,
+			Category:          category,
 		})
 	}
 	if len(seen) != len(aliases) {
 		return domain.SummarizeResult{}, Metadata{}, NewError("llm_invalid_output", "LLM summaries did not include every input article exactly once", true)
 	}
-	return domain.SummarizeResult{Summaries: summaries}, metadata, nil
+	return domain.SummarizeResult{EditorialIntro: editorialIntro, Summaries: summaries}, metadata, nil
+}
+
+func promptVersionNumber(version string) int {
+	if len(version) < 2 || version[0] != 'v' {
+		return 0
+	}
+	number := 0
+	for _, r := range version[1:] {
+		if r < '0' || r > '9' {
+			return 0
+		}
+		number = number*10 + int(r-'0')
+	}
+	return number
 }
 
 func (s *Service) generate(ctx context.Context, capability, version, userPrompt string) (string, Metadata, error) {

@@ -154,7 +154,7 @@ func TestSummarizeArticlesDiscussionSummary(t *testing.T) {
 		{ID: "a1", Title: "First", DiscussionExcerpt: "Commenters debated the performance trade-offs."},
 	}
 	provider := &fakeProvider{response: GenerateResponse{
-		Content:  `{"summaries":[{"article_id":"a1","summary":"Alpha summary","discussion_summary":"Commenters debated performance trade-offs."}]}`,
+		Content:  `{"editorial_intro":"This week was dominated by performance debates.","summaries":[{"article_id":"a1","summary":"Alpha summary","discussion_summary":"Commenters debated performance trade-offs.","category":"ai"}]}`,
 		Provider: "openrouter",
 		Model:    "test-model",
 	}}
@@ -165,14 +165,17 @@ func TestSummarizeArticlesDiscussionSummary(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SummarizeArticles returned error: %v", err)
 	}
-	if loader.version != "v3" || metadata.PromptVersion != "v3" {
-		t.Fatalf("prompt version = %q / %q, want v3", loader.version, metadata.PromptVersion)
+	if loader.version != "v4" || metadata.PromptVersion != "v4" {
+		t.Fatalf("prompt version = %q / %q, want v4", loader.version, metadata.PromptVersion)
+	}
+	if result.EditorialIntro != "This week was dominated by performance debates." || result.Summaries[0].Category != "ai" {
+		t.Fatalf("unexpected result: %+v", result)
 	}
 	if result.Summaries[0].DiscussionSummary != "Commenters debated performance trade-offs." {
 		t.Fatalf("discussion summary = %q", result.Summaries[0].DiscussionSummary)
 	}
 
-	provider.response.Content = `{"summaries":[{"article_id":"a1","summary":"Alpha summary"}]}`
+	provider.response.Content = `{"editorial_intro":"Intro.","summaries":[{"article_id":"a1","summary":"Alpha summary","category":"ai"}]}`
 	if _, _, err := svc.SummarizeArticles(context.Background(), articles, ""); !hasCode(err, "llm_invalid_output") {
 		t.Fatalf("missing discussion summary error = %v", err)
 	}

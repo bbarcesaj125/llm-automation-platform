@@ -69,11 +69,13 @@ type summarizedArticleResponse struct {
 	ArticleID         string `json:"article_id"`
 	Summary           string `json:"summary"`
 	DiscussionSummary string `json:"discussion_summary,omitempty"`
+	Category          string `json:"category,omitempty"`
 }
 
 type summarizeArticlesResponse struct {
-	Summaries []summarizedArticleResponse `json:"summaries"`
-	Metadata  metadataResponse            `json:"metadata"`
+	EditorialIntro string                      `json:"editorial_intro,omitempty"`
+	Summaries      []summarizedArticleResponse `json:"summaries"`
+	Metadata       metadataResponse            `json:"metadata"`
 }
 
 func toDomainArticles(inputs []articleInput) []domain.Article {
@@ -156,11 +158,13 @@ func (h *Handler) summarizeArticles(w http.ResponseWriter, r *http.Request) {
 			ArticleID:         summary.ArticleID,
 			Summary:           summary.Summary,
 			DiscussionSummary: summary.DiscussionSummary,
+			Category:          summary.Category,
 		})
 	}
 	httpserver.WriteJSON(w, http.StatusOK, summarizeArticlesResponse{
-		Summaries: summaries,
-		Metadata:  toMetadataResponse(metadata),
+		EditorialIntro: result.EditorialIntro,
+		Summaries:      summaries,
+		Metadata:       toMetadataResponse(metadata),
 	})
 }
 

@@ -17,15 +17,20 @@ func TestTemplateRendererEscapesAndIsDeterministic(t *testing.T) {
 	published := time.Date(2026, 12, 27, 10, 0, 0, 0, time.UTC)
 	newsletter := domain.Newsletter{
 		Title: `<script>alert("x")</script>`,
+		Intro: `The week in tech & "ideas".`,
 		Sections: []domain.Section{{
-			ArticleID:         "a1",
-			Title:             `Title <b>bold</b>`,
-			URL:               "https://example.com/?a=1&b=2",
-			PublishedAt:       &published,
-			DiscussionURL:     "https://news.ycombinator.com/item?id=123",
-			DiscussionLabel:   "HN discussion",
-			Summary:           `Summary & "quotes"`,
-			DiscussionSummary: `Discussion & <script>alert(1)</script>`,
+			ArticleID:          "a1",
+			Title:              `Title <b>bold</b>`,
+			URL:                "https://example.com/?a=1&b=2",
+			PublishedAt:        &published,
+			DiscussionURL:      "https://news.ycombinator.com/item?id=123",
+			DiscussionLabel:    "HN discussion",
+			Category:           "ai",
+			CategoryLabel:      "AI",
+			CategoryBackground: "#FFF0E5",
+			CategoryText:       "#B54708",
+			Summary:            `Summary & "quotes"`,
+			DiscussionSummary:  `Discussion & <script>alert(1)</script>`,
 		}},
 	}
 
@@ -54,5 +59,8 @@ func TestTemplateRendererEscapesAndIsDeterministic(t *testing.T) {
 	}
 	if !strings.Contains(first, "Dec 27, 2026") || !strings.Contains(first, "HN discussion") || !strings.Contains(first, `href="https://news.ycombinator.com/item?id=123"`) {
 		t.Fatalf("expected article date and discussion link in output: %s", first)
+	}
+	if !strings.Contains(first, "The week in tech &amp; &#34;ideas&#34;.") || !strings.Contains(first, "background:#FFF0E5") || !strings.Contains(first, "AI") {
+		t.Fatalf("expected escaped intro and category label in output: %s", first)
 	}
 }

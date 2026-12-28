@@ -12,6 +12,7 @@ import (
 
 const (
 	maxTitleLength       = 200
+	maxIntroLength       = 400
 	maxSections          = 100
 	maxSectionTitle      = 300
 	maxSummary           = 2000
@@ -19,6 +20,22 @@ const (
 	maxRecipients        = 20
 	maxDiscussionSummary = 300
 )
+
+type categoryStyle struct {
+	label      string
+	background string
+	text       string
+}
+
+var categoryStyles = map[string]categoryStyle{
+	"ai":          {label: "AI", background: "#FFF0E5", text: "#B54708"},
+	"security":    {label: "Security", background: "#FDECEC", text: "#B42318"},
+	"open-source": {label: "Open Source", background: "#EAF7EE", text: "#18794E"},
+	"engineering": {label: "Engineering", background: "#EAF2FF", text: "#1D4ED8"},
+	"science":     {label: "Science", background: "#F2ECFF", text: "#6D28D9"},
+	"policy":      {label: "Policy", background: "#EEF2F6", text: "#475467"},
+	"other":       {label: "General", background: "#F3EFE7", text: "#6B6257"},
+}
 
 type Error struct {
 	Code      string
@@ -103,6 +120,10 @@ func validateAndNormalize(newsletter domain.Newsletter) (domain.Newsletter, erro
 	if title == "" || utf8.RuneCountInString(title) > maxTitleLength {
 		return domain.Newsletter{}, NewError("invalid_request", "title must be 1-200 characters", false)
 	}
+	intro := strings.TrimSpace(newsletter.Intro)
+	if utf8.RuneCountInString(intro) > maxIntroLength {
+		return domain.Newsletter{}, NewError("invalid_request", "intro must be at most 400 characters", false)
+	}
 	if len(newsletter.Sections) == 0 || len(newsletter.Sections) > maxSections {
 		return domain.Newsletter{}, NewError("invalid_request", "sections must contain 1-100 items", false)
 	}
@@ -156,7 +177,19 @@ func validateAndNormalize(newsletter domain.Newsletter) (domain.Newsletter, erro
 				normalized.DiscussionLabel = "Discussion"
 			}
 		}
+		category := strings.ToLower(strings.TrimSpace(section.Category))
+		if category == "" {
+			category = "other"
+		}
+		style, ok := categoryStyles[category]
+		if !ok {
+			return domain.Newsletter{}, NewError("invalid_request", "section category must be ai, security, open-source, engineering, science, policy, or other", false)
+		}
+		normalized.Category = category
+		normalized.CategoryLabel = style.label
+		normalized.CategoryBackground = style.background
+		normalized.CategoryText = style.text
 		sections = append(sections, normalized)
 	}
-	return domain.Newsletter{Title: title, Sections: sections}, nil
+	return domain.Newsletter{Title: title, Intro: intro, Sections: sections}, nil
 }

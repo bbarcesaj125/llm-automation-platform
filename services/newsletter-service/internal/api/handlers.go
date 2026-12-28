@@ -29,10 +29,11 @@ func (h *Handler) Register(mux *http.ServeMux) {
 }
 
 type sectionInput struct {
-	ArticleID string `json:"article_id"`
-	Title     string `json:"title"`
-	URL       string `json:"url,omitempty"`
-	Summary   string `json:"summary"`
+	ArticleID         string `json:"article_id"`
+	Title             string `json:"title"`
+	URL               string `json:"url,omitempty"`
+	Summary           string `json:"summary"`
+	DiscussionSummary string `json:"discussion_summary,omitempty"`
 }
 
 type buildRequest struct {
@@ -70,10 +71,11 @@ func (h *Handler) buildNewsletter(w http.ResponseWriter, r *http.Request) {
 	sections := make([]domain.Section, 0, len(request.Sections))
 	for _, section := range request.Sections {
 		sections = append(sections, domain.Section{
-			ArticleID: section.ArticleID,
-			Title:     section.Title,
-			URL:       section.URL,
-			Summary:   section.Summary,
+			ArticleID:         section.ArticleID,
+			Title:             section.Title,
+			URL:               section.URL,
+			Summary:           section.Summary,
+			DiscussionSummary: section.DiscussionSummary,
 		})
 	}
 	html, err := h.service.Build(r.Context(), domain.Newsletter{Title: request.Title, Sections: sections})

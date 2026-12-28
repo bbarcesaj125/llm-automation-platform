@@ -16,10 +16,11 @@ func TestTemplateRendererEscapesAndIsDeterministic(t *testing.T) {
 	newsletter := domain.Newsletter{
 		Title: `<script>alert("x")</script>`,
 		Sections: []domain.Section{{
-			ArticleID: "a1",
-			Title:     `Title <b>bold</b>`,
-			URL:       "https://example.com/?a=1&b=2",
-			Summary:   `Summary & "quotes"`,
+			ArticleID:         "a1",
+			Title:             `Title <b>bold</b>`,
+			URL:               "https://example.com/?a=1&b=2",
+			Summary:           `Summary & "quotes"`,
+			DiscussionSummary: `Discussion & <script>alert(1)</script>`,
 		}},
 	}
 
@@ -42,5 +43,8 @@ func TestTemplateRendererEscapesAndIsDeterministic(t *testing.T) {
 	}
 	if !strings.Contains(first, `href="https://example.com/?a=1&amp;b=2"`) {
 		t.Fatalf("expected escaped URL in output: %s", first)
+	}
+	if !strings.Contains(first, "From the discussion") || strings.Contains(first, "<script>alert(1)</script>") {
+		t.Fatalf("expected escaped discussion summary in output: %s", first)
 	}
 }

@@ -178,6 +178,9 @@ components:
           type: string
           minLength: 1
           maxLength: 2000
+        discussion_summary:
+          type: string
+          maxLength: 300
     BuildNewsletterRequest:
       type: object
       additionalProperties: false

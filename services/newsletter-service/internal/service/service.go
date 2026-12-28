@@ -11,12 +11,13 @@ import (
 )
 
 const (
-	maxTitleLength  = 200
-	maxSections     = 100
-	maxSectionTitle = 300
-	maxSummary      = 2000
-	maxURLLength    = 2048
-	maxRecipients   = 20
+	maxTitleLength       = 200
+	maxSections          = 100
+	maxSectionTitle      = 300
+	maxSummary           = 2000
+	maxURLLength         = 2048
+	maxRecipients        = 20
+	maxDiscussionSummary = 300
 )
 
 type Error struct {
@@ -109,10 +110,11 @@ func validateAndNormalize(newsletter domain.Newsletter) (domain.Newsletter, erro
 	sections := make([]domain.Section, 0, len(newsletter.Sections))
 	for _, section := range newsletter.Sections {
 		normalized := domain.Section{
-			ArticleID: strings.TrimSpace(section.ArticleID),
-			Title:     strings.TrimSpace(section.Title),
-			URL:       strings.TrimSpace(section.URL),
-			Summary:   strings.TrimSpace(section.Summary),
+			ArticleID:         strings.TrimSpace(section.ArticleID),
+			Title:             strings.TrimSpace(section.Title),
+			URL:               strings.TrimSpace(section.URL),
+			Summary:           strings.TrimSpace(section.Summary),
+			DiscussionSummary: strings.TrimSpace(section.DiscussionSummary),
 		}
 		if normalized.ArticleID == "" || len(normalized.ArticleID) > 128 {
 			return domain.Newsletter{}, NewError("invalid_request", "section article_id is required", false)
@@ -122,6 +124,9 @@ func validateAndNormalize(newsletter domain.Newsletter) (domain.Newsletter, erro
 		}
 		if normalized.Summary == "" || utf8.RuneCountInString(normalized.Summary) > maxSummary {
 			return domain.Newsletter{}, NewError("invalid_request", "section summary must be 1-2000 characters", false)
+		}
+		if utf8.RuneCountInString(normalized.DiscussionSummary) > maxDiscussionSummary {
+			return domain.Newsletter{}, NewError("invalid_request", "section discussion summary must be at most 300 characters", false)
 		}
 		if normalized.URL != "" {
 			if len(normalized.URL) > maxURLLength {

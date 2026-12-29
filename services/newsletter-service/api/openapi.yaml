@@ -212,7 +212,7 @@ components:
           maxLength: 200
         intro:
           type: string
-          maxLength: 400
+          maxLength: 600
           description: Optional two-sentence editorial introduction.
         preheader:
           type: string

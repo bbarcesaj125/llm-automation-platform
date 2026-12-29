@@ -12,7 +12,7 @@ import (
 
 const (
 	maxTitleLength       = 200
-	maxIntroLength       = 400
+	maxIntroLength       = 600
 	maxPreheaderLength   = 200
 	maxSections          = 100
 	maxSectionTitle      = 300
@@ -123,7 +123,7 @@ func validateAndNormalize(newsletter domain.Newsletter) (domain.Newsletter, erro
 	}
 	intro := strings.TrimSpace(newsletter.Intro)
 	if utf8.RuneCountInString(intro) > maxIntroLength {
-		return domain.Newsletter{}, NewError("invalid_request", "intro must be at most 400 characters", false)
+		return domain.Newsletter{}, NewError("invalid_request", "intro must be at most 600 characters", false)
 	}
 	preheader := strings.TrimSpace(newsletter.Preheader)
 	if utf8.RuneCountInString(preheader) > maxPreheaderLength || strings.ContainsAny(preheader, "\r\n") {

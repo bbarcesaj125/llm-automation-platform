@@ -146,7 +146,7 @@ Europe/Paris; Node-RED container uses `TZ=Europe/Paris`):
    - `POST fetch-service /v1/enrich-articles`
 9. `Prepare Summarize`
    - merges enriched page content / discussion excerpts into selected articles
-   - `POST llm-service /v1/summarize-articles` (prompt v6)
+   - `POST llm-service /v1/summarize-articles` (prompt v7)
 10. `Prepare Persist Summaries`
     - stores state `summaries`, `editorial_intro`, `email_subject`, `preheader`
 11. `Prepare Build Newsletter`
@@ -387,7 +387,7 @@ Key files:
 Prompt defaults:
 
 - Ranking: `v2`
-- Summarization: `v6`
+- Summarization: `v7`
 
 LLM call design:
 
@@ -398,7 +398,7 @@ LLM call design:
   as signals.
 - Summarization: summary 1-300 chars; if `discussion_excerpt` exists,
   `discussion_summary` is required (1-300 chars); `category` is required in
-  v4+ from the allowed enum; v4+ require non-empty `editorial_intro` (1-400
+  v4+ from the allowed enum; v4+ require non-empty `editorial_intro` (1-600
   chars); v6+ require `email_subject` (1-50 chars) and `preheader` (1-120
   chars). Content truncated to 1800 chars, discussion excerpt 1500 chars.
 - Meta-commentary guard: responses mentioning phrases like `provided metadata`,

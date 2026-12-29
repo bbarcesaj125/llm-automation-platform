@@ -13,7 +13,7 @@ import (
 
 const (
 	DefaultRankPromptVersion      = "v2"
-	DefaultSummarizePromptVersion = "v4"
+	DefaultSummarizePromptVersion = "v5"
 	rankCapability                = "rank_articles"
 	summarizeCapability           = "summarize_articles"
 	rankPromptContentLen          = 700
@@ -31,6 +31,33 @@ var allowedCategories = map[string]struct{}{
 	"science":     {},
 	"policy":      {},
 	"other":       {},
+}
+
+var metaCommentaryPhrases = []string{
+	"provided metadata",
+	"supplied metadata",
+	"available metadata",
+	"source metadata",
+	"metadata does not include",
+	"metadata does not contain",
+	"metadata lacks",
+	"provided content",
+	"supplied content",
+	"provided excerpt",
+	"supplied excerpt",
+	"provided text",
+	"supplied text",
+	"provided context",
+	"page itself contains",
+	"linked page itself",
+	"site boilerplate",
+	"mostly boilerplate",
+	"no further details",
+	"no further technical details",
+	"cannot determine from the provided",
+	"based on the provided",
+	"could not extract",
+	"extraction failed",
 }
 
 type GenerateRequest struct {
@@ -181,6 +208,9 @@ func (s *Service) SummarizeArticles(ctx context.Context, articles []domain.Artic
 	if utf8.RuneCountInString(editorialIntro) > maxEditorialIntroLen {
 		return domain.SummarizeResult{}, Metadata{}, NewError("llm_invalid_output", "LLM editorial intro must be at most 400 characters", true)
 	}
+	if containsMetaCommentary(editorialIntro) {
+		return domain.SummarizeResult{}, Metadata{}, NewError("llm_invalid_output", "LLM editorial intro exposes extraction details", true)
+	}
 
 	hasDiscussion := make(map[string]bool, len(articles))
 	for _, article := range articles {
@@ -203,10 +233,16 @@ func (s *Service) SummarizeArticles(ctx context.Context, articles []domain.Artic
 		if strings.TrimSpace(item.Summary) == "" || utf8.RuneCountInString(item.Summary) > 300 {
 			return domain.SummarizeResult{}, Metadata{}, NewError("llm_invalid_output", "LLM summary must be 1-300 characters", true)
 		}
+		if containsMetaCommentary(item.Summary) {
+			return domain.SummarizeResult{}, Metadata{}, NewError("llm_invalid_output", "LLM summary exposes extraction details", true)
+		}
 		discussionSummary := ""
 		if hasDiscussion[realID] {
 			if strings.TrimSpace(item.DiscussionSummary) == "" || utf8.RuneCountInString(item.DiscussionSummary) > maxDiscussionSummaryLen {
 				return domain.SummarizeResult{}, Metadata{}, NewError("llm_invalid_output", "LLM discussion summary must be 1-300 characters", true)
+			}
+			if containsMetaCommentary(item.DiscussionSummary) {
+				return domain.SummarizeResult{}, Metadata{}, NewError("llm_invalid_output", "LLM discussion summary exposes extraction details", true)
 			}
 			discussionSummary = item.DiscussionSummary
 		}
@@ -228,6 +264,16 @@ func (s *Service) SummarizeArticles(ctx context.Context, articles []domain.Artic
 		return domain.SummarizeResult{}, Metadata{}, NewError("llm_invalid_output", "LLM summaries did not include every input article exactly once", true)
 	}
 	return domain.SummarizeResult{EditorialIntro: editorialIntro, Summaries: summaries}, metadata, nil
+}
+
+func containsMetaCommentary(text string) bool {
+	lower := strings.ToLower(text)
+	for _, phrase := range metaCommentaryPhrases {
+		if strings.Contains(lower, phrase) {
+			return true
+		}
+	}
+	return false
 }
 
 func promptVersionNumber(version string) int {

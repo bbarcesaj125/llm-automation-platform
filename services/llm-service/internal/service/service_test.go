@@ -165,8 +165,8 @@ func TestSummarizeArticlesDiscussionSummary(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SummarizeArticles returned error: %v", err)
 	}
-	if loader.version != "v4" || metadata.PromptVersion != "v4" {
-		t.Fatalf("prompt version = %q / %q, want v4", loader.version, metadata.PromptVersion)
+	if loader.version != "v5" || metadata.PromptVersion != "v5" {
+		t.Fatalf("prompt version = %q / %q, want v5", loader.version, metadata.PromptVersion)
 	}
 	if result.EditorialIntro != "This week was dominated by performance debates." || result.Summaries[0].Category != "ai" {
 		t.Fatalf("unexpected result: %+v", result)
@@ -178,6 +178,11 @@ func TestSummarizeArticlesDiscussionSummary(t *testing.T) {
 	provider.response.Content = `{"editorial_intro":"Intro.","summaries":[{"article_id":"a1","summary":"Alpha summary","category":"ai"}]}`
 	if _, _, err := svc.SummarizeArticles(context.Background(), articles, ""); !hasCode(err, "llm_invalid_output") {
 		t.Fatalf("missing discussion summary error = %v", err)
+	}
+
+	provider.response.Content = `{"editorial_intro":"Intro.","summaries":[{"article_id":"a1","summary":"The linked page itself contains mostly site boilerplate.","discussion_summary":"Discussion.","category":"ai"}]}`
+	if _, _, err := svc.SummarizeArticles(context.Background(), articles, ""); !hasCode(err, "llm_invalid_output") {
+		t.Fatalf("meta commentary leak error = %v", err)
 	}
 }
 

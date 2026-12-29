@@ -214,7 +214,7 @@ components:
         prompt_version:
           type: string
           pattern: '^v[0-9]+$'
-          description: Prompt version to load; defaults to v2 for ranking and v4 for summarization.
+          description: Prompt version to load; defaults to v2 for ranking and v5 for summarization.
     Metadata:
       type: object
       required:

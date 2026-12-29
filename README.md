@@ -34,7 +34,7 @@ make check
   excerpts are sparse, and Hacker News discussions are summarized from comment
   excerpts.
 - `llm-service` implements OpenRouter ranking/summarization with versioned
-  prompts (v3 ranking with category classification, v8 summarization with
+  prompts (v3 ranking with category classification, v9 summarization with
   discussion takeaways, categories, a personal editorial intro, email
   subject/preheader metadata, and extraction-leak guards) and structured-output
   validation.

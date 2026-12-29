@@ -13,7 +13,7 @@ import (
 
 const (
 	DefaultRankPromptVersion      = "v3"
-	DefaultSummarizePromptVersion = "v8"
+	DefaultSummarizePromptVersion = "v9"
 	rankCapability                = "rank_articles"
 	summarizeCapability           = "summarize_articles"
 	rankPromptContentLen          = 700

@@ -148,7 +148,7 @@ Europe/Paris; Node-RED container uses `TZ=Europe/Paris`):
    - `POST fetch-service /v1/enrich-articles`
 9. `Prepare Summarize`
    - merges enriched page content / discussion excerpts into selected articles
-   - `POST llm-service /v1/summarize-articles` (prompt v8)
+   - `POST llm-service /v1/summarize-articles` (prompt v9)
 10. `Prepare Persist Summaries`
     - stores state `summaries`, `editorial_intro`, `email_subject`, `preheader`
 11. `Prepare Build Newsletter`
@@ -393,7 +393,7 @@ Key files:
 Prompt defaults:
 
 - Ranking: `v3`
-- Summarization: `v8`
+- Summarization: `v9`
 
 LLM call design:
 

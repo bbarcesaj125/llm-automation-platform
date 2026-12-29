@@ -170,8 +170,8 @@ func TestSummarizeArticlesDiscussionSummary(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SummarizeArticles returned error: %v", err)
 	}
-	if loader.version != "v8" || metadata.PromptVersion != "v8" {
-		t.Fatalf("prompt version = %q / %q, want v8", loader.version, metadata.PromptVersion)
+	if loader.version != "v9" || metadata.PromptVersion != "v9" {
+		t.Fatalf("prompt version = %q / %q, want v9", loader.version, metadata.PromptVersion)
 	}
 	if result.EditorialIntro != "This week was dominated by performance debates." || result.Summaries[0].Category != "ai" {
 		t.Fatalf("unexpected result: %+v", result)

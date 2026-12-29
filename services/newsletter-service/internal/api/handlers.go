@@ -41,9 +41,10 @@ type sectionInput struct {
 }
 
 type buildRequest struct {
-	Title    string         `json:"title"`
-	Intro    string         `json:"intro,omitempty"`
-	Sections []sectionInput `json:"sections"`
+	Title     string         `json:"title"`
+	Intro     string         `json:"intro,omitempty"`
+	Preheader string         `json:"preheader,omitempty"`
+	Sections  []sectionInput `json:"sections"`
 }
 
 type buildResponse struct {
@@ -86,7 +87,7 @@ func (h *Handler) buildNewsletter(w http.ResponseWriter, r *http.Request) {
 			DiscussionSummary: section.DiscussionSummary,
 		})
 	}
-	html, err := h.service.Build(r.Context(), domain.Newsletter{Title: request.Title, Intro: request.Intro, Sections: sections})
+	html, err := h.service.Build(r.Context(), domain.Newsletter{Title: request.Title, Intro: request.Intro, Preheader: request.Preheader, Sections: sections})
 	if err != nil {
 		h.writeServiceError(w, r, operation, err)
 		return

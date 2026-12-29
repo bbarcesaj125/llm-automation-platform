@@ -18,7 +18,8 @@ type Section struct {
 }
 
 type Newsletter struct {
-	Title    string
-	Intro    string
-	Sections []Section
+	Title     string
+	Intro     string
+	Preheader string
+	Sections  []Section
 }

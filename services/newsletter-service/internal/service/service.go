@@ -13,6 +13,7 @@ import (
 const (
 	maxTitleLength       = 200
 	maxIntroLength       = 400
+	maxPreheaderLength   = 200
 	maxSections          = 100
 	maxSectionTitle      = 300
 	maxSummary           = 2000
@@ -124,6 +125,10 @@ func validateAndNormalize(newsletter domain.Newsletter) (domain.Newsletter, erro
 	if utf8.RuneCountInString(intro) > maxIntroLength {
 		return domain.Newsletter{}, NewError("invalid_request", "intro must be at most 400 characters", false)
 	}
+	preheader := strings.TrimSpace(newsletter.Preheader)
+	if utf8.RuneCountInString(preheader) > maxPreheaderLength || strings.ContainsAny(preheader, "\r\n") {
+		return domain.Newsletter{}, NewError("invalid_request", "preheader must be at most 200 characters without newlines", false)
+	}
 	if len(newsletter.Sections) == 0 || len(newsletter.Sections) > maxSections {
 		return domain.Newsletter{}, NewError("invalid_request", "sections must contain 1-100 items", false)
 	}
@@ -191,5 +196,5 @@ func validateAndNormalize(newsletter domain.Newsletter) (domain.Newsletter, erro
 		normalized.CategoryText = style.text
 		sections = append(sections, normalized)
 	}
-	return domain.Newsletter{Title: title, Intro: intro, Sections: sections}, nil
+	return domain.Newsletter{Title: title, Intro: intro, Preheader: preheader, Sections: sections}, nil
 }

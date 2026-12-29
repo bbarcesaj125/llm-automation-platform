@@ -18,6 +18,7 @@ type TemplateRenderer struct {
 type newsletterTemplateData struct {
 	Title      string
 	Intro      string
+	Preheader  string
 	Sections   []domain.Section
 	PreviewURL string
 }
@@ -42,6 +43,7 @@ func (r *TemplateRenderer) Render(ctx context.Context, newsletter domain.Newslet
 	data := newsletterTemplateData{
 		Title:      newsletter.Title,
 		Intro:      newsletter.Intro,
+		Preheader:  newsletter.Preheader,
 		Sections:   newsletter.Sections,
 		PreviewURL: r.previewURL,
 	}

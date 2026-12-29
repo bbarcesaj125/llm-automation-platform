@@ -6,10 +6,11 @@
   <meta name="color-scheme" content="light">
   <meta name="supported-color-schemes" content="light">
   <title>{{.Title}}</title>
+  <meta name="description" content="{{if .Preheader}}{{.Preheader}}{{else}}{{.Title}} from youssef.here{{end}}">
 </head>
 <body bgcolor="#F5F0E6" style="margin:0;padding:0;background:#F5F0E6;color:#3F3A34;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-text-size-adjust:100%;">
   <div style="display:none;font-size:1px;color:#F5F0E6;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;">
-    {{.Title}} from youssef.here
+    {{if .Preheader}}{{.Preheader}}{{else}}{{.Title}} from youssef.here{{end}}
   </div>
 
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F5F0E6" style="background:#F5F0E6;">
@@ -56,9 +57,14 @@
           {{$featured := eq $index 0}}
           <tr>
             <td style="padding:0 0 {{if $featured}}20{{else}}18{{end}}px 0;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{{if $featured}}#FFFBF5{{else}}#FFFFFF{{end}}" style="width:100%;background:{{if $featured}}#FFFBF5{{else}}#FFFFFF{{end}};border:2px solid #171717;border-radius:14px;box-shadow:{{if $featured}}6px 6px 0 #171717{{else}}5px 5px 0 #171717{{end}};">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{{if $featured}}#171717{{else}}#FFFFFF{{end}}" style="width:100%;background:{{if $featured}}#171717{{else}}#FFFFFF{{end}};border:2px solid #171717;border-radius:14px;box-shadow:{{if $featured}}7px 7px 0 #FF6B2C{{else}}5px 5px 0 #171717{{end}};">
                 <tr>
-                  <td style="padding:{{if $featured}}26px 26px 24px 26px{{else}}22px 22px 20px 22px{{end}};">
+                  <td style="padding:{{if $featured}}28px 28px 26px 28px{{else}}22px 22px 20px 22px{{end}};">
+                    {{if $featured}}
+                    <div style="margin:0 0 10px 0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px;line-height:1.4;letter-spacing:1.4px;text-transform:uppercase;color:#FF6B2C;font-weight:700;">
+                      Top story
+                    </div>
+                    {{end}}
                     {{if $section.CategoryLabel}}
                     <div style="margin:0 0 12px 0;">
                       <span style="display:inline-block;padding:3px 8px;border-radius:999px;background:{{$section.CategoryBackground}};color:{{$section.CategoryText}};font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:9px;line-height:1.4;font-weight:700;letter-spacing:1px;text-transform:uppercase;">
@@ -66,15 +72,15 @@
                       </span>
                     </div>
                     {{end}}
-                    <h2 style="margin:0 0 8px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:{{if $featured}}24px{{else}}20px{{end}};line-height:{{if $featured}}1.25{{else}}1.3{{end}};font-weight:800;letter-spacing:-0.25px;color:#171717;">
+                    <h2 style="margin:0 0 8px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:{{if $featured}}26px{{else}}20px{{end}};line-height:{{if $featured}}1.22{{else}}1.3{{end}};font-weight:800;letter-spacing:-0.25px;color:{{if $featured}}#FFF8EF{{else}}#171717{{end}};">
                       {{$section.Title}}
                     </h2>
                     {{if or $section.PublishedAt $section.DiscussionURL}}
-                    <div style="margin:0 0 12px 0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px;line-height:1.4;letter-spacing:0.8px;text-transform:uppercase;color:#7A746A;">
+                    <div style="margin:0 0 12px 0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px;line-height:1.4;letter-spacing:0.8px;text-transform:uppercase;color:{{if $featured}}#C9C2B6{{else}}#7A746A{{end}};">
                       {{if $section.PublishedAt}}{{$section.PublishedAt.Format "Jan 2, 2006"}}{{if $section.DiscussionURL}} &middot; {{end}}{{end}}{{if $section.DiscussionURL}}<a href="{{$section.DiscussionURL}}" target="_blank" rel="noopener noreferrer" style="color:#FF6B2C;text-decoration:underline;">{{$section.DiscussionLabel}} &nearr;</a>{{end}}
                     </div>
                     {{end}}
-                    <p style="margin:0 0 16px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:{{if $featured}}16px{{else}}15px{{end}};line-height:1.6;color:#3F3A34;">
+                    <p style="margin:0 0 16px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:{{if $featured}}16px{{else}}15px{{end}};line-height:1.6;color:{{if $featured}}#E8E1D6{{else}}#3F3A34{{end}};">
                       {{$section.Summary}}
                     </p>
                     {{if $section.DiscussionSummary}}
@@ -84,7 +90,7 @@
                           <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px;line-height:1.4;letter-spacing:1.2px;text-transform:uppercase;color:#FF6B2C;font-weight:700;margin:0 0 5px 0;">
                             From the discussion
                           </div>
-                          <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.55;color:#3F3A34;">
+                          <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.55;color:{{if $featured}}#E8E1D6{{else}}#3F3A34{{end}};">
                             {{$section.DiscussionSummary}}
                           </div>
                         </td>
@@ -94,7 +100,7 @@
                     {{if $section.URL}}
                     <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                       <tr>
-                        <td bgcolor="#FFD166" style="background:#FFD166;border:2px solid #171717;border-radius:999px;box-shadow:3px 3px 0 #171717;">
+                        <td bgcolor="#FFD166" style="background:#FFD166;border:2px solid #171717;border-radius:999px;box-shadow:3px 3px 0 {{if $featured}}#FF6B2C{{else}}#171717{{end}};">
                           <a href="{{$section.URL}}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:9px 18px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.2;font-weight:700;letter-spacing:0.4px;text-transform:uppercase;color:#171717;text-decoration:none;">
                             Read article &rarr;
                           </a>

@@ -214,6 +214,10 @@ components:
           type: string
           maxLength: 400
           description: Optional two-sentence editorial introduction.
+        preheader:
+          type: string
+          maxLength: 200
+          description: Optional inbox preview text.
         sections:
           type: array
           minItems: 1

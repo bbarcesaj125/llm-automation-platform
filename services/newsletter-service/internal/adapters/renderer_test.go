@@ -16,8 +16,9 @@ func TestTemplateRendererEscapesAndIsDeterministic(t *testing.T) {
 	}
 	published := time.Date(2026, 12, 27, 10, 0, 0, 0, time.UTC)
 	newsletter := domain.Newsletter{
-		Title: `<script>alert("x")</script>`,
-		Intro: `The week in tech & "ideas".`,
+		Title:     `<script>alert("x")</script>`,
+		Intro:     `The week in tech & "ideas".`,
+		Preheader: `A preview & "summary" for the inbox.`,
 		Sections: []domain.Section{{
 			ArticleID:          "a1",
 			Title:              `Title <b>bold</b>`,
@@ -62,5 +63,8 @@ func TestTemplateRendererEscapesAndIsDeterministic(t *testing.T) {
 	}
 	if !strings.Contains(first, "The week in tech &amp; &#34;ideas&#34;.") || !strings.Contains(first, "background:#FFF0E5") || !strings.Contains(first, "AI") {
 		t.Fatalf("expected escaped intro and category label in output: %s", first)
+	}
+	if !strings.Contains(first, "A preview &amp; &#34;summary&#34; for the inbox.") || !strings.Contains(first, "Top story") || !strings.Contains(first, "background:#171717") || !strings.Contains(first, "7px 7px 0 #FF6B2C") {
+		t.Fatalf("expected preheader and featured card styling in output: %s", first)
 	}
 }

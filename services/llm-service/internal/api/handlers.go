@@ -74,6 +74,8 @@ type summarizedArticleResponse struct {
 
 type summarizeArticlesResponse struct {
 	EditorialIntro string                      `json:"editorial_intro,omitempty"`
+	EmailSubject   string                      `json:"email_subject,omitempty"`
+	Preheader      string                      `json:"preheader,omitempty"`
 	Summaries      []summarizedArticleResponse `json:"summaries"`
 	Metadata       metadataResponse            `json:"metadata"`
 }
@@ -163,6 +165,8 @@ func (h *Handler) summarizeArticles(w http.ResponseWriter, r *http.Request) {
 	}
 	httpserver.WriteJSON(w, http.StatusOK, summarizeArticlesResponse{
 		EditorialIntro: result.EditorialIntro,
+		EmailSubject:   result.EmailSubject,
+		Preheader:      result.Preheader,
 		Summaries:      summaries,
 		Metadata:       toMetadataResponse(metadata),
 	})

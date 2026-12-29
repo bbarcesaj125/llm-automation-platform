@@ -214,7 +214,7 @@ components:
         prompt_version:
           type: string
           pattern: '^v[0-9]+$'
-          description: Prompt version to load; defaults to v2 for ranking and v5 for summarization.
+          description: Prompt version to load; defaults to v2 for ranking and v6 for summarization.
     Metadata:
       type: object
       required:
@@ -291,6 +291,13 @@ components:
         editorial_intro:
           type: string
           maxLength: 400
+        email_subject:
+          type: string
+          maxLength: 50
+          description: Short subject hook without date; workflow appends issue date.
+        preheader:
+          type: string
+          maxLength: 120
         summaries:
           type: array
           items:

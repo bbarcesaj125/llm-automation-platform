@@ -154,7 +154,7 @@ func TestSummarizeArticlesDiscussionSummary(t *testing.T) {
 		{ID: "a1", Title: "First", DiscussionExcerpt: "Commenters debated the performance trade-offs."},
 	}
 	provider := &fakeProvider{response: GenerateResponse{
-		Content:  `{"editorial_intro":"This week was dominated by performance debates.","summaries":[{"article_id":"a1","summary":"Alpha summary","discussion_summary":"Commenters debated performance trade-offs.","category":"ai"}]}`,
+		Content:  `{"editorial_intro":"This week was dominated by performance debates.","email_subject":"Performance debates & AI policy","preheader":"A weekly look at performance and policy.","summaries":[{"article_id":"a1","summary":"Alpha summary","discussion_summary":"Commenters debated performance trade-offs.","category":"ai"}]}`,
 		Provider: "openrouter",
 		Model:    "test-model",
 	}}
@@ -165,22 +165,25 @@ func TestSummarizeArticlesDiscussionSummary(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SummarizeArticles returned error: %v", err)
 	}
-	if loader.version != "v5" || metadata.PromptVersion != "v5" {
-		t.Fatalf("prompt version = %q / %q, want v5", loader.version, metadata.PromptVersion)
+	if loader.version != "v6" || metadata.PromptVersion != "v6" {
+		t.Fatalf("prompt version = %q / %q, want v6", loader.version, metadata.PromptVersion)
 	}
 	if result.EditorialIntro != "This week was dominated by performance debates." || result.Summaries[0].Category != "ai" {
 		t.Fatalf("unexpected result: %+v", result)
+	}
+	if result.EmailSubject != "Performance debates & AI policy" || result.Preheader != "A weekly look at performance and policy." {
+		t.Fatalf("unexpected email metadata: %+v", result)
 	}
 	if result.Summaries[0].DiscussionSummary != "Commenters debated performance trade-offs." {
 		t.Fatalf("discussion summary = %q", result.Summaries[0].DiscussionSummary)
 	}
 
-	provider.response.Content = `{"editorial_intro":"Intro.","summaries":[{"article_id":"a1","summary":"Alpha summary","category":"ai"}]}`
+	provider.response.Content = `{"editorial_intro":"Intro.","email_subject":"Hook","preheader":"Preview text","summaries":[{"article_id":"a1","summary":"Alpha summary","category":"ai"}]}`
 	if _, _, err := svc.SummarizeArticles(context.Background(), articles, ""); !hasCode(err, "llm_invalid_output") {
 		t.Fatalf("missing discussion summary error = %v", err)
 	}
 
-	provider.response.Content = `{"editorial_intro":"Intro.","summaries":[{"article_id":"a1","summary":"The linked page itself contains mostly site boilerplate.","discussion_summary":"Discussion.","category":"ai"}]}`
+	provider.response.Content = `{"editorial_intro":"Intro.","email_subject":"Hook","preheader":"Preview text","summaries":[{"article_id":"a1","summary":"The linked page itself contains mostly site boilerplate.","discussion_summary":"Discussion.","category":"ai"}]}`
 	if _, _, err := svc.SummarizeArticles(context.Background(), articles, ""); !hasCode(err, "llm_invalid_output") {
 		t.Fatalf("meta commentary leak error = %v", err)
 	}

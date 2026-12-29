@@ -35,5 +35,7 @@ type SummarizedArticle struct {
 
 type SummarizeResult struct {
 	EditorialIntro string
+	EmailSubject   string
+	Preheader      string
 	Summaries      []SummarizedArticle
 }

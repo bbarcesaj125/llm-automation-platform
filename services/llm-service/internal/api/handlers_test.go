@@ -137,7 +137,7 @@ func TestRankArticlesRejectsInvalidPromptVersion(t *testing.T) {
 
 func TestSummarizeArticlesSuccess(t *testing.T) {
 	provider := &stubProvider{response: service.GenerateResponse{
-		Content:  `{"editorial_intro":"A brief introduction to the week.","summaries":[{"article_id":"a1","summary":"Short summary","category":"engineering"}]}`,
+		Content:  `{"editorial_intro":"A brief introduction to the week.","email_subject":"Short engineering hook","preheader":"Preview of this week's engineering stories.","summaries":[{"article_id":"a1","summary":"Short summary","category":"engineering"}]}`,
 		Provider: "openrouter",
 		Model:    "test-model",
 	}}
@@ -159,8 +159,8 @@ func TestSummarizeArticlesSuccess(t *testing.T) {
 	if len(body.Summaries) != 1 || body.Summaries[0].Summary != "Short summary" || body.Summaries[0].Category != "engineering" {
 		t.Fatalf("unexpected response: %+v", body)
 	}
-	if body.EditorialIntro != "A brief introduction to the week." {
-		t.Fatalf("editorial intro = %q", body.EditorialIntro)
+	if body.EditorialIntro != "A brief introduction to the week." || body.EmailSubject != "Short engineering hook" || body.Preheader != "Preview of this week's engineering stories." {
+		t.Fatalf("unexpected response metadata: %+v", body)
 	}
 }
 

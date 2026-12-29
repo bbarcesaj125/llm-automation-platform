@@ -13,7 +13,7 @@ import (
 
 const (
 	DefaultRankPromptVersion      = "v2"
-	DefaultSummarizePromptVersion = "v5"
+	DefaultSummarizePromptVersion = "v6"
 	rankCapability                = "rank_articles"
 	summarizeCapability           = "summarize_articles"
 	rankPromptContentLen          = 700
@@ -21,6 +21,8 @@ const (
 	summarizeDiscussionLen        = 1500
 	maxDiscussionSummaryLen       = 300
 	maxEditorialIntroLen          = 400
+	maxEmailSubjectLen            = 50
+	maxPreheaderLen               = 120
 )
 
 var allowedCategories = map[string]struct{}{
@@ -189,6 +191,8 @@ func (s *Service) SummarizeArticles(ctx context.Context, articles []domain.Artic
 
 	var payload struct {
 		EditorialIntro string `json:"editorial_intro"`
+		EmailSubject   string `json:"email_subject"`
+		Preheader      string `json:"preheader"`
 		Summaries      []struct {
 			ArticleID         string `json:"article_id"`
 			Summary           string `json:"summary"`
@@ -210,6 +214,20 @@ func (s *Service) SummarizeArticles(ctx context.Context, articles []domain.Artic
 	}
 	if containsMetaCommentary(editorialIntro) {
 		return domain.SummarizeResult{}, Metadata{}, NewError("llm_invalid_output", "LLM editorial intro exposes extraction details", true)
+	}
+
+	emailSubject := strings.TrimSpace(payload.EmailSubject)
+	preheader := strings.TrimSpace(payload.Preheader)
+	if versionNumber >= 6 {
+		if emailSubject == "" || utf8.RuneCountInString(emailSubject) > maxEmailSubjectLen || strings.ContainsAny(emailSubject, "\r\n") {
+			return domain.SummarizeResult{}, Metadata{}, NewError("llm_invalid_output", "LLM email subject must be 1-50 characters without newlines", true)
+		}
+		if preheader == "" || utf8.RuneCountInString(preheader) > maxPreheaderLen || strings.ContainsAny(preheader, "\r\n") {
+			return domain.SummarizeResult{}, Metadata{}, NewError("llm_invalid_output", "LLM preheader must be 1-120 characters without newlines", true)
+		}
+	}
+	if containsMetaCommentary(emailSubject) || containsMetaCommentary(preheader) {
+		return domain.SummarizeResult{}, Metadata{}, NewError("llm_invalid_output", "LLM email metadata exposes extraction details", true)
 	}
 
 	hasDiscussion := make(map[string]bool, len(articles))
@@ -263,7 +281,7 @@ func (s *Service) SummarizeArticles(ctx context.Context, articles []domain.Artic
 	if len(seen) != len(aliases) {
 		return domain.SummarizeResult{}, Metadata{}, NewError("llm_invalid_output", "LLM summaries did not include every input article exactly once", true)
 	}
-	return domain.SummarizeResult{EditorialIntro: editorialIntro, Summaries: summaries}, metadata, nil
+	return domain.SummarizeResult{EditorialIntro: editorialIntro, EmailSubject: emailSubject, Preheader: preheader, Summaries: summaries}, metadata, nil
 }
 
 func containsMetaCommentary(text string) bool {

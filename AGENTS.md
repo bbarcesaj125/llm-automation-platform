@@ -58,6 +58,7 @@ infra/                        Compose config, Node-RED Dockerfile, env example
 - `docs/workflow.md` - run model, lifecycle, state updates, retries/idempotency
 - `docs/api-conventions.md` - HTTP, IDs, correlation headers, errors, timeouts
 - `docs/engineering-principles.md` - smallest sound change, idiomatic Go, dev workflow
+- `docs/code-guide.md` - codebase mental model, conventions, manual change recipes
 - `docs/reference-workload.md` - newsletter reference flow and acceptance criteria
 - `docs/decisions/` - accepted ADRs and template
 

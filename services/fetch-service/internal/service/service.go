@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/bbarcesaj125/llm-automation-platform/services/fetch-service/internal/domain"
 )
@@ -68,11 +69,17 @@ func (s *Service) Fetch(ctx context.Context, sources []domain.Source) ([]domain.
 	articles := make([]domain.Article, 0)
 	byID := make(map[string]int)
 	for _, source := range sources {
+		priority, err := resolvePriority(source.Priority)
+		if err != nil {
+			return nil, err
+		}
 		fetched, err := s.fetchSource(ctx, source)
 		if err != nil {
 			return nil, err
 		}
-		for _, article := range fetched {
+		for i := range fetched {
+			fetched[i].SourcePriority = priority
+			article := fetched[i]
 			if index, duplicate := byID[article.ID]; duplicate {
 				mergeArticle(&articles[index], article)
 				continue
@@ -82,6 +89,16 @@ func (s *Service) Fetch(ctx context.Context, sources []domain.Source) ([]domain.
 		}
 	}
 	return articles, nil
+}
+
+func resolvePriority(value int) (int, error) {
+	if value == 0 {
+		return 1, nil
+	}
+	if value < 0 || value > 5 {
+		return 0, NewError("invalid_request", "source priority must be between 1 and 5", false)
+	}
+	return value, nil
 }
 
 // Enrich enriches selected articles with extracted page content and HN
@@ -191,14 +208,29 @@ func (s *Service) fetchSource(ctx context.Context, source domain.Source) ([]doma
 		if err != nil {
 			return nil, err
 		}
+		days := source.Days
+		if days == 0 {
+			days = defaultWindowDays
+		}
+		if days < 1 || days > 30 {
+			return nil, NewError("invalid_request", "source days must be between 1 and 30", false)
+		}
 		fetched, err := s.fetcher.FetchRSS(ctx, source.URL)
 		if err != nil {
 			return nil, err
 		}
-		if len(fetched) > limit {
-			fetched = fetched[:limit]
+		cutoff := time.Now().UTC().AddDate(0, 0, -days)
+		filtered := make([]domain.Article, 0, len(fetched))
+		for _, article := range fetched {
+			if article.PublishedAt != nil && article.PublishedAt.Before(cutoff) {
+				continue
+			}
+			filtered = append(filtered, article)
 		}
-		return fetched, nil
+		if len(filtered) > limit {
+			filtered = filtered[:limit]
+		}
+		return filtered, nil
 
 	case "hn":
 		days, minPoints, limit, err := resolveHN(source)
@@ -279,6 +311,9 @@ func mergeArticle(existing *domain.Article, incoming domain.Article) {
 	}
 	if incoming.Comments > existing.Comments {
 		existing.Comments = incoming.Comments
+	}
+	if incoming.SourcePriority > existing.SourcePriority {
+		existing.SourcePriority = incoming.SourcePriority
 	}
 	if existing.DiscussionURL == "" {
 		existing.DiscussionURL = incoming.DiscussionURL

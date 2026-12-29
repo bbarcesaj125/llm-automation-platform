@@ -48,7 +48,7 @@ func testArticles() []domain.Article {
 
 func TestRankArticlesSuccess(t *testing.T) {
 	provider := &fakeProvider{response: GenerateResponse{
-		Content:  `{"rankings":[{"article_id":"a2","score":90,"reason":"More relevant"},{"article_id":"a1","score":40,"reason":"Less relevant"}]}`,
+		Content:  `{"rankings":[{"article_id":"a2","score":90,"reason":"More relevant","category":"engineering"},{"article_id":"a1","score":40,"reason":"Less relevant","category":"security"}]}`,
 		Provider: "openrouter",
 		Model:    "test-model",
 	}}
@@ -59,16 +59,16 @@ func TestRankArticlesSuccess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RankArticles returned error: %v", err)
 	}
-	if loader.capability != "rank_articles" || loader.version != "v2" {
+	if loader.capability != "rank_articles" || loader.version != "v3" {
 		t.Fatalf("prompt loader called with %q/%q", loader.capability, loader.version)
 	}
 	if provider.request.SystemPrompt != "rank system prompt" || !strings.Contains(provider.request.UserPrompt, `"id":"a1"`) {
 		t.Fatalf("unexpected provider request: %+v", provider.request)
 	}
-	if len(result.Rankings) != 2 || result.Rankings[0].ArticleID != "a2" || result.Rankings[0].Score != 90 {
+	if len(result.Rankings) != 2 || result.Rankings[0].ArticleID != "a2" || result.Rankings[0].Score != 90 || result.Rankings[0].Category != "engineering" {
 		t.Fatalf("unexpected rankings: %+v", result.Rankings)
 	}
-	if metadata.PromptVersion != "v2" || metadata.Provider != "openrouter" || metadata.Model != "test-model" {
+	if metadata.PromptVersion != "v3" || metadata.Provider != "openrouter" || metadata.Model != "test-model" {
 		t.Fatalf("unexpected metadata: %+v", metadata)
 	}
 }
@@ -98,6 +98,9 @@ func TestRankArticlesUsesPromptAliasesAndMapsBack(t *testing.T) {
 	if result.Rankings[0].ArticleID != articles[0].ID || result.Rankings[1].ArticleID != articles[1].ID {
 		t.Fatalf("rankings did not map back to real IDs: %+v", result.Rankings)
 	}
+	if result.Rankings[0].Category != "other" {
+		t.Fatalf("legacy prompt should default category to other: %+v", result.Rankings)
+	}
 }
 
 func TestRankArticlesInvalidOutput(t *testing.T) {
@@ -106,17 +109,19 @@ func TestRankArticlesInvalidOutput(t *testing.T) {
 		content string
 	}{
 		{name: "malformed json", content: "not json"},
-		{name: "missing score", content: `{"rankings":[{"article_id":"a1","reason":"why"},{"article_id":"a2","score":5,"reason":"why"}]}`},
-		{name: "missing article", content: `{"rankings":[{"article_id":"a1","score":5,"reason":"why"}]}`},
-		{name: "unknown article", content: `{"rankings":[{"article_id":"a1","score":5,"reason":"why"},{"article_id":"a2","score":5,"reason":"why"},{"article_id":"a3","score":5,"reason":"why"}]}`},
-		{name: "score out of range", content: `{"rankings":[{"article_id":"a1","score":101,"reason":"why"},{"article_id":"a2","score":5,"reason":"why"}]}`},
-		{name: "empty reason", content: `{"rankings":[{"article_id":"a1","score":5,"reason":""},{"article_id":"a2","score":5,"reason":"why"}]}`},
+		{name: "missing score", content: `{"rankings":[{"article_id":"a1","reason":"why","category":"ai"},{"article_id":"a2","score":5,"reason":"why","category":"ai"}]}`},
+		{name: "missing category", content: `{"rankings":[{"article_id":"a1","score":5,"reason":"why"},{"article_id":"a2","score":5,"reason":"why","category":"ai"}]}`},
+		{name: "invalid category", content: `{"rankings":[{"article_id":"a1","score":5,"reason":"why","category":"health"},{"article_id":"a2","score":5,"reason":"why","category":"ai"}]}`},
+		{name: "missing article", content: `{"rankings":[{"article_id":"a1","score":5,"reason":"why","category":"ai"}]}`},
+		{name: "unknown article", content: `{"rankings":[{"article_id":"a1","score":5,"reason":"why","category":"ai"},{"article_id":"a2","score":5,"reason":"why","category":"ai"},{"article_id":"a3","score":5,"reason":"why","category":"ai"}]}`},
+		{name: "score out of range", content: `{"rankings":[{"article_id":"a1","score":101,"reason":"why","category":"ai"},{"article_id":"a2","score":5,"reason":"why","category":"ai"}]}`},
+		{name: "empty reason", content: `{"rankings":[{"article_id":"a1","score":5,"reason":"","category":"ai"},{"article_id":"a2","score":5,"reason":"why","category":"ai"}]}`},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			provider := &fakeProvider{response: GenerateResponse{Content: test.content, Provider: "openrouter", Model: "test-model"}}
 			svc := New(provider, &fakePromptLoader{prompt: "prompt"})
-			_, _, err := svc.RankArticles(context.Background(), testArticles(), "v1")
+			_, _, err := svc.RankArticles(context.Background(), testArticles(), "v3")
 			var appErr *Error
 			if !errors.As(err, &appErr) || appErr.Code != "llm_invalid_output" || !appErr.Retryable {
 				t.Fatalf("error = %#v, want retryable llm_invalid_output", err)
@@ -165,8 +170,8 @@ func TestSummarizeArticlesDiscussionSummary(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SummarizeArticles returned error: %v", err)
 	}
-	if loader.version != "v7" || metadata.PromptVersion != "v7" {
-		t.Fatalf("prompt version = %q / %q, want v7", loader.version, metadata.PromptVersion)
+	if loader.version != "v8" || metadata.PromptVersion != "v8" {
+		t.Fatalf("prompt version = %q / %q, want v8", loader.version, metadata.PromptVersion)
 	}
 	if result.EditorialIntro != "This week was dominated by performance debates." || result.Summaries[0].Category != "ai" {
 		t.Fatalf("unexpected result: %+v", result)

@@ -173,7 +173,7 @@ components:
           type: integer
           minimum: 1
           maximum: 30
-          description: Time window in days for hn and lobsters sources.
+          description: Time window in days for rss, hn, and lobsters sources.
         min_points:
           type: integer
           minimum: 1
@@ -183,6 +183,11 @@ components:
           minimum: 1
           maximum: 100
           description: Maximum number of articles to return for a source.
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Candidate-selection priority hint for the workflow (default 1).
     FetchRequest:
       type: object
       additionalProperties: false
@@ -224,6 +229,8 @@ components:
           type: array
           items:
             type: string
+        source_priority:
+          type: integer
     FetchResponse:
       type: object
       required:

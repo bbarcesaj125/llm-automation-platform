@@ -45,7 +45,8 @@ Produced by `fetch-service`:
 Produced by `llm-service` from articles and prompt `rank_articles`:
 
 - ordered ranked entries referencing `article_id`
-- score and short rationale per entry (structured output)
+- score, short rationale, and category per entry (structured output)
+- final selection caps `security` articles at `MAX_SECURITY_ARTICLES`
 
 ### Summaries
 
@@ -57,7 +58,8 @@ Produced by `llm-service` from enriched ranked articles and prompt
   enriched for the article
 - category label per article (`ai`, `security`, `open-source`,
   `engineering`, `science`, `policy`, `other`)
-- a 1–2 sentence `editorial_intro` for the weekly issue
+- a 2–3 sentence personal `editorial_intro` with an editorial perspective for
+  the weekly issue
 - a short `email_subject` hook and `preheader` preview text
 - structured output validated against the service schema
 

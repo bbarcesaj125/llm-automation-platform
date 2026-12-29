@@ -137,16 +137,18 @@ Europe/Paris; Node-RED container uses `TZ=Europe/Paris`):
    - deterministic candidate selection:
      - groups by `source`
      - scores by engagement + freshness
-     - round-robin with per-source and total caps
+     - weighted round-robin using `source_priority / (already_selected + 1)`
+       with per-source and total caps
      - `MAX_CANDIDATE_ARTICLES=45`, `MAX_CANDIDATES_PER_SOURCE=8`
-   - `POST llm-service /v1/rank-articles`
-7. `Prepare Persist Ranking` -> state `ranked_articles`
+   - `POST llm-service /v1/rank-articles` (prompt v3)
+7. `Prepare Persist Ranking` -> state `ranked_articles` (includes category)
 8. `Prepare Enrich`
-   - selects top `MAX_ARTICLES` (default 10) from ranking
+   - sorts ranking by score, selects top `MAX_ARTICLES` (default 10)
+   - caps `security` articles at `MAX_SECURITY_ARTICLES` (default 1)
    - `POST fetch-service /v1/enrich-articles`
 9. `Prepare Summarize`
    - merges enriched page content / discussion excerpts into selected articles
-   - `POST llm-service /v1/summarize-articles` (prompt v7)
+   - `POST llm-service /v1/summarize-articles` (prompt v8)
 10. `Prepare Persist Summaries`
     - stores state `summaries`, `editorial_intro`, `email_subject`, `preheader`
 11. `Prepare Build Newsletter`
@@ -340,9 +342,13 @@ Key files:
 
 Source types (`SOURCES_JSON`):
 
-- `rss`: `url` required; optional `limit` (default 20)
+- `rss`: `url` required; optional `limit` (default 20), `days` (7)
 - `hn`: Algolia search; optional `days` (7), `min_points` (100), `limit` (25)
 - `lobsters`: hottest + newest JSON; optional `days` (7), `limit` (25)
+- All source types accept `priority` (1-5, default 1); it becomes
+  `source_priority` and weights candidate selection.
+- `rss` filters out items with a publication date older than `days` while
+  preserving undated items and feed order.
 
 Enrichment behavior (`POST /v1/enrich-articles`, max 20 articles):
 
@@ -366,7 +372,7 @@ Canonicalization/dedupe:
 - Article ID hashes a comparison key that normalizes `http` to `https` and
   strips a leading `www.`, while keeping the stored URL's scheme.
 - Duplicate articles are merged: prefer https URL, keep longer content, max
-  points/comments, union tags, preserve a discussion URL.
+  points/comments, max source priority, union tags, preserve a discussion URL.
 
 ### `llm-service` (`:8082`)
 
@@ -386,16 +392,16 @@ Key files:
 
 Prompt defaults:
 
-- Ranking: `v2`
-- Summarization: `v7`
+- Ranking: `v3`
+- Summarization: `v8`
 
 LLM call design:
 
 - Inputs use short aliases `a1`, `a2`, ... so models don't have to copy 64-char
   article IDs; responses are mapped back to real article IDs and validated.
 - Ranking: all input articles must appear exactly once; score 0-100; reason
-  1-200 chars. Content truncated to 700 chars, with points/comments/tags passed
-  as signals.
+  1-200 chars; `category` is required in v3+ from the allowed enum. Content
+  truncated to 700 chars, with points/comments/tags passed as signals.
 - Summarization: summary 1-300 chars; if `discussion_excerpt` exists,
   `discussion_summary` is required (1-300 chars); `category` is required in
   v4+ from the allowed enum; v4+ require non-empty `editorial_intro` (1-600
@@ -475,8 +481,8 @@ Config requirements:
   `NEWSLETTER_SERVICE_URL`).
 - Workflow configuration env vars: `SOURCES_JSON`, `FEED_URLS` (RSS fallback),
   `NEWSLETTER_TO`, `NEWSLETTER_TITLE`, `MAX_CANDIDATE_ARTICLES`,
-  `MAX_CANDIDATES_PER_SOURCE`, `MAX_ARTICLES`, `SERVICE_RETRY_ATTEMPTS`,
-  `SERVICE_REQUEST_TIMEOUT_MS`.
+  `MAX_CANDIDATES_PER_SOURCE`, `MAX_ARTICLES`, `MAX_SECURITY_ARTICLES`,
+  `SERVICE_RETRY_ATTEMPTS`, `SERVICE_REQUEST_TIMEOUT_MS`.
 - Large business transformations belong in Go services, not function nodes.
   Function nodes only prepare HTTP requests/headers, map service responses into
   workflow context, route errors, and choose candidates deterministically.

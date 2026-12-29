@@ -12,8 +12,8 @@ import (
 )
 
 const (
-	DefaultRankPromptVersion      = "v2"
-	DefaultSummarizePromptVersion = "v7"
+	DefaultRankPromptVersion      = "v3"
+	DefaultSummarizePromptVersion = "v8"
 	rankCapability                = "rank_articles"
 	summarizeCapability           = "summarize_articles"
 	rankPromptContentLen          = 700
@@ -133,12 +133,14 @@ func (s *Service) RankArticles(ctx context.Context, articles []domain.Article, p
 			ArticleID string `json:"article_id"`
 			Score     *int   `json:"score"`
 			Reason    string `json:"reason"`
+			Category  string `json:"category"`
 		} `json:"rankings"`
 	}
 	if err := json.Unmarshal([]byte(generated), &payload); err != nil {
 		return domain.RankResult{}, Metadata{}, NewError("llm_invalid_output", "LLM output was not valid JSON", true)
 	}
 
+	versionNumber := promptVersionNumber(version)
 	seen := make(map[string]struct{}, len(payload.Rankings))
 	rankings := make([]domain.RankedArticle, 0, len(payload.Rankings))
 	for _, item := range payload.Rankings {
@@ -159,10 +161,18 @@ func (s *Service) RankArticles(ctx context.Context, articles []domain.Article, p
 		if strings.TrimSpace(item.Reason) == "" || utf8.RuneCountInString(item.Reason) > 200 {
 			return domain.RankResult{}, Metadata{}, NewError("llm_invalid_output", "LLM ranking reason must be 1-200 characters", true)
 		}
+		category := strings.ToLower(strings.TrimSpace(item.Category))
+		if _, ok := allowedCategories[category]; !ok {
+			if versionNumber >= 3 || category != "" {
+				return domain.RankResult{}, Metadata{}, NewError("llm_invalid_output", "LLM ranking category is invalid", true)
+			}
+			category = "other"
+		}
 		rankings = append(rankings, domain.RankedArticle{
 			ArticleID: realID,
 			Score:     *item.Score,
 			Reason:    item.Reason,
+			Category:  category,
 		})
 	}
 	if len(seen) != len(aliases) {

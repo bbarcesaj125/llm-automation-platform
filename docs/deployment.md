@@ -115,7 +115,8 @@ POSTGRES_DB=automation
 
 OPENROUTER_API_KEY=<OpenRouter key>
 LLM_MODEL=~deepseek/deepseek-flash-latest
-SOURCES_JSON=[{"type":"hn","days":7,"min_points":100,"limit":25},{"type":"lobsters","days":7,"limit":25},{"type":"rss","url":"https://feeds.arstechnica.com/arstechnica/index","limit":15},{"type":"rss","url":"https://simonwillison.net/atom/everything/","limit":10},{"type":"rss","url":"https://www.latent.space/feed","limit":10},{"type":"rss","url":"https://newsletter.pragmaticengineer.com/feed","limit":8},{"type":"rss","url":"https://blog.cloudflare.com/rss/","limit":10},{"type":"rss","url":"https://blog.trailofbits.com/feed/","limit":10}]
+SOURCES_JSON=[{"type":"hn","days":7,"min_points":100,"limit":25,"priority":3},{"type":"lobsters","days":7,"limit":25,"priority":3},{"type":"rss","url":"https://feeds.arstechnica.com/arstechnica/index","limit":15,"days":7,"priority":2},{"type":"rss","url":"https://simonwillison.net/atom/everything/","limit":10,"days":7,"priority":2},{"type":"rss","url":"https://www.latent.space/feed","limit":10,"days":7,"priority":2},{"type":"rss","url":"https://newsletter.pragmaticengineer.com/feed","limit":8,"days":7,"priority":2},{"type":"rss","url":"https://blog.cloudflare.com/rss/","limit":8,"days":7,"priority":1},{"type":"rss","url":"https://blog.trailofbits.com/feed/","limit":6,"days":7,"priority":1},{"type":"rss","url":"https://eugeneyan.com/rss/","limit":5,"days":7,"priority":1},{"type":"rss","url":"https://martinfowler.com/feed.atom","limit":5,"days":7,"priority":1}]
+MAX_SECURITY_ARTICLES=1
 NEWSLETTER_TO=<comma-separated recipient emails>
 TZ=Europe/Paris
 

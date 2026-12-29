@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bbarcesaj125/llm-automation-platform/services/fetch-service/internal/domain"
 )
@@ -95,6 +96,57 @@ func TestFetchValidatesSourcesAndDeduplicates(t *testing.T) {
 	}
 }
 
+func TestFetchRSSFiltersByPublicationWindow(t *testing.T) {
+	fresh := time.Now().UTC().Add(-24 * time.Hour)
+	stale := time.Now().UTC().Add(-10 * 24 * time.Hour)
+	fetcher := &fakeFetcher{
+		articlesByURL: map[string][]domain.Article{
+			"https://example.com/feed": {
+				{ID: "old", Title: "Old", URL: "https://example.com/old", PublishedAt: &stale},
+				{ID: "undated", Title: "Undated", URL: "https://example.com/undated"},
+				{ID: "new", Title: "New", URL: "https://example.com/new", PublishedAt: &fresh},
+			},
+		},
+	}
+	svc := New(fetcher)
+
+	articles, err := svc.Fetch(context.Background(), []domain.Source{{Type: "rss", URL: "https://example.com/feed", Days: 7}})
+	if err != nil {
+		t.Fatalf("Fetch returned error: %v", err)
+	}
+	if len(articles) != 2 || articles[0].ID != "undated" || articles[1].ID != "new" {
+		t.Fatalf("articles = %+v", articles)
+	}
+	limited, err := svc.Fetch(context.Background(), []domain.Source{{Type: "rss", URL: "https://example.com/feed", Days: 7, Limit: 1}})
+	if err != nil {
+		t.Fatalf("Fetch returned error: %v", err)
+	}
+	if len(limited) != 1 || limited[0].ID != "undated" {
+		t.Fatalf("limited articles = %+v", limited)
+	}
+}
+
+func TestFetchPropagatesAndMergesSourcePriority(t *testing.T) {
+	fetcher := &fakeFetcher{
+		articlesByURL: map[string][]domain.Article{
+			"https://example.com/secondary": {{ID: "a1", Title: "Secondary", URL: "https://example.com/a1"}},
+			"https://example.com/primary":   {{ID: "a1", Title: "Primary", URL: "https://example.com/a1"}},
+		},
+	}
+	svc := New(fetcher)
+
+	articles, err := svc.Fetch(context.Background(), []domain.Source{
+		{Type: "rss", URL: "https://example.com/secondary", Priority: 2},
+		{Type: "rss", URL: "https://example.com/primary", Priority: 3},
+	})
+	if err != nil {
+		t.Fatalf("Fetch returned error: %v", err)
+	}
+	if len(articles) != 1 || articles[0].SourcePriority != 3 {
+		t.Fatalf("articles = %+v", articles)
+	}
+}
+
 func TestEnrichArticlesBestEffort(t *testing.T) {
 	pageText := "A detailed extracted article body. " + strings.Repeat("content ", 40)
 	fetcher := &fakeFetcher{
@@ -140,6 +192,9 @@ func TestSourceLimitValidation(t *testing.T) {
 	}
 	if _, err := svc.Fetch(context.Background(), []domain.Source{{Type: "hn", Days: 31}}); !hasServiceCode(err, "invalid_request") {
 		t.Fatalf("days error = %v", err)
+	}
+	if _, err := svc.Fetch(context.Background(), []domain.Source{{Type: "hn", Priority: 6}}); !hasServiceCode(err, "invalid_request") {
+		t.Fatalf("priority error = %v", err)
 	}
 }
 

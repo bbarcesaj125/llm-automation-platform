@@ -73,7 +73,7 @@ func TestRankArticlesRequiresCorrelation(t *testing.T) {
 
 func TestRankArticlesSuccess(t *testing.T) {
 	provider := &stubProvider{response: service.GenerateResponse{
-		Content:  `{"rankings":[{"article_id":"a1","score":85,"reason":"Relevant"}]}`,
+		Content:  `{"rankings":[{"article_id":"a1","score":85,"reason":"Relevant","category":"engineering"}]}`,
 		Provider: "openrouter",
 		Model:    "test-model",
 	}}
@@ -92,11 +92,11 @@ func TestRankArticlesSuccess(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if len(body.Rankings) != 1 || body.Rankings[0].ArticleID != "a1" || body.Metadata.Provider != "openrouter" {
+	if len(body.Rankings) != 1 || body.Rankings[0].ArticleID != "a1" || body.Rankings[0].Category != "engineering" || body.Metadata.Provider != "openrouter" {
 		t.Fatalf("unexpected response: %+v", body)
 	}
-	if body.Metadata.PromptVersion != "v2" {
-		t.Fatalf("prompt version = %q, want v2", body.Metadata.PromptVersion)
+	if body.Metadata.PromptVersion != "v3" {
+		t.Fatalf("prompt version = %q, want v3", body.Metadata.PromptVersion)
 	}
 }
 

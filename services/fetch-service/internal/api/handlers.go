@@ -35,6 +35,7 @@ type sourceInput struct {
 	Days      int    `json:"days,omitempty"`
 	MinPoints int    `json:"min_points,omitempty"`
 	Limit     int    `json:"limit,omitempty"`
+	Priority  int    `json:"priority,omitempty"`
 }
 
 type fetchRequest struct {
@@ -42,16 +43,17 @@ type fetchRequest struct {
 }
 
 type articleResponse struct {
-	ID            string     `json:"id"`
-	Title         string     `json:"title"`
-	URL           string     `json:"url"`
-	Source        string     `json:"source"`
-	DiscussionURL string     `json:"discussion_url,omitempty"`
-	PublishedAt   *time.Time `json:"published_at,omitempty"`
-	Content       string     `json:"content"`
-	Points        int        `json:"points,omitempty"`
-	Comments      int        `json:"comments,omitempty"`
-	Tags          []string   `json:"tags,omitempty"`
+	ID             string     `json:"id"`
+	Title          string     `json:"title"`
+	URL            string     `json:"url"`
+	Source         string     `json:"source"`
+	DiscussionURL  string     `json:"discussion_url,omitempty"`
+	PublishedAt    *time.Time `json:"published_at,omitempty"`
+	Content        string     `json:"content"`
+	Points         int        `json:"points,omitempty"`
+	Comments       int        `json:"comments,omitempty"`
+	Tags           []string   `json:"tags,omitempty"`
+	SourcePriority int        `json:"source_priority,omitempty"`
 }
 
 type fetchResponse struct {
@@ -94,6 +96,7 @@ func (h *Handler) fetch(w http.ResponseWriter, r *http.Request) {
 			Days:      source.Days,
 			MinPoints: source.MinPoints,
 			Limit:     source.Limit,
+			Priority:  source.Priority,
 		})
 	}
 	articles, err := h.service.Fetch(r.Context(), sources)
@@ -105,16 +108,17 @@ func (h *Handler) fetch(w http.ResponseWriter, r *http.Request) {
 	response := make([]articleResponse, 0, len(articles))
 	for _, article := range articles {
 		response = append(response, articleResponse{
-			ID:            article.ID,
-			Title:         article.Title,
-			URL:           article.URL,
-			Source:        article.Source,
-			DiscussionURL: article.DiscussionURL,
-			PublishedAt:   article.PublishedAt,
-			Content:       article.Content,
-			Points:        article.Points,
-			Comments:      article.Comments,
-			Tags:          article.Tags,
+			ID:             article.ID,
+			Title:          article.Title,
+			URL:            article.URL,
+			Source:         article.Source,
+			DiscussionURL:  article.DiscussionURL,
+			PublishedAt:    article.PublishedAt,
+			Content:        article.Content,
+			Points:         article.Points,
+			Comments:       article.Comments,
+			Tags:           article.Tags,
+			SourcePriority: article.SourcePriority,
 		})
 	}
 	httpserver.WriteJSON(w, http.StatusOK, fetchResponse{Articles: response})
@@ -134,16 +138,17 @@ func (h *Handler) enrichArticles(w http.ResponseWriter, r *http.Request) {
 	articles := make([]domain.Article, 0, len(request.Articles))
 	for _, article := range request.Articles {
 		articles = append(articles, domain.Article{
-			ID:            article.ID,
-			Title:         article.Title,
-			URL:           article.URL,
-			Source:        article.Source,
-			DiscussionURL: article.DiscussionURL,
-			PublishedAt:   article.PublishedAt,
-			Content:       article.Content,
-			Points:        article.Points,
-			Comments:      article.Comments,
-			Tags:          article.Tags,
+			ID:             article.ID,
+			Title:          article.Title,
+			URL:            article.URL,
+			Source:         article.Source,
+			DiscussionURL:  article.DiscussionURL,
+			PublishedAt:    article.PublishedAt,
+			Content:        article.Content,
+			Points:         article.Points,
+			Comments:       article.Comments,
+			Tags:           article.Tags,
+			SourcePriority: article.SourcePriority,
 		})
 	}
 	enriched, err := h.service.Enrich(r.Context(), articles)

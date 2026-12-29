@@ -19,9 +19,10 @@ hour slot so retries do not create duplicate runs.
 
 Required configuration:
 
-- `SOURCES_JSON`: JSON array of fetch sources. Exemplar:
+- `SOURCES_JSON`: JSON array of fetch sources. `priority` (1-5, default 1)
+  weights candidate selection; exemplar:
   ```json
-  [{"type":"hn","days":7,"min_points":100,"limit":25},{"type":"lobsters","days":7,"limit":25},{"type":"rss","url":"https://feeds.arstechnica.com/arstechnica/index","limit":15},{"type":"rss","url":"https://simonwillison.net/atom/everything/","limit":10},{"type":"rss","url":"https://www.latent.space/feed","limit":10},{"type":"rss","url":"https://newsletter.pragmaticengineer.com/feed","limit":8},{"type":"rss","url":"https://blog.cloudflare.com/rss/","limit":10},{"type":"rss","url":"https://blog.trailofbits.com/feed/","limit":10}]
+  [{"type":"hn","days":7,"min_points":100,"limit":25,"priority":3},{"type":"lobsters","days":7,"limit":25,"priority":3},{"type":"rss","url":"https://feeds.arstechnica.com/arstechnica/index","limit":15,"days":7,"priority":2},{"type":"rss","url":"https://simonwillison.net/atom/everything/","limit":10,"days":7,"priority":2},{"type":"rss","url":"https://www.latent.space/feed","limit":10,"days":7,"priority":2},{"type":"rss","url":"https://newsletter.pragmaticengineer.com/feed","limit":8,"days":7,"priority":2},{"type":"rss","url":"https://blog.cloudflare.com/rss/","limit":8,"days":7,"priority":1},{"type":"rss","url":"https://blog.trailofbits.com/feed/","limit":6,"days":7,"priority":1},{"type":"rss","url":"https://eugeneyan.com/rss/","limit":5,"days":7,"priority":1},{"type":"rss","url":"https://martinfowler.com/feed.atom","limit":5,"days":7,"priority":1}]
   ```
 - `FEED_URLS`: legacy comma-separated RSS fallback used only when
   `SOURCES_JSON` is empty
@@ -31,6 +32,8 @@ Required configuration:
 - `MAX_CANDIDATES_PER_SOURCE`: per-source candidate cap before ranking
   (default 8)
 - `MAX_ARTICLES`: number of top-ranked articles summarized/emailed (default 10)
+- `MAX_SECURITY_ARTICLES`: maximum selected articles labeled `security`
+  (default 1; 0 disables security stories)
 - `SERVICE_RETRY_ATTEMPTS`: total attempts per service call (default 3)
 - `SERVICE_REQUEST_TIMEOUT_MS`: per-request HTTP timeout for service calls (default 90000)
 
@@ -48,8 +51,10 @@ Service URLs come from environment variables (`WORKFLOW_SERVICE_URL`,
 - Before summarization, the top selected articles are sent through
   `fetch-service` enrichment for sparse page content and substantial HN comment
   discussions.
-- Summarization produces per-article categories and an editorial intro; the
-  top-ranked article is rendered as the featured card in the email.
+- Candidate selection is priority-weighted round-robin, and final selection
+  applies the security category cap after ranking.
+- Summarization produces per-article categories and a personal editorial intro;
+  the top-ranked article is rendered as the featured card in the email.
 - Email delivery is a required workflow step after persisting the rendered
   newsletter; failures route through the normal failure handler.
 - Keep retry policy visible in the flow and respect the API `retryable` flag.

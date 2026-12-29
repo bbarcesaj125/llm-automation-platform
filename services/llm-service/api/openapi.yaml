@@ -214,7 +214,7 @@ components:
         prompt_version:
           type: string
           pattern: '^v[0-9]+$'
-          description: Prompt version to load; defaults to v2 for ranking and v7 for summarization.
+          description: Prompt version to load; defaults to v3 for ranking and v8 for summarization.
     Metadata:
       type: object
       required:
@@ -234,6 +234,7 @@ components:
         - article_id
         - score
         - reason
+        - category
       properties:
         article_id:
           type: string
@@ -245,6 +246,16 @@ components:
           type: string
           minLength: 1
           maxLength: 200
+        category:
+          type: string
+          enum:
+            - ai
+            - security
+            - open-source
+            - engineering
+            - science
+            - policy
+            - other
     RankArticlesResponse:
       type: object
       required:

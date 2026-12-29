@@ -58,6 +58,7 @@ type rankedArticleResponse struct {
 	ArticleID string `json:"article_id"`
 	Score     int    `json:"score"`
 	Reason    string `json:"reason"`
+	Category  string `json:"category"`
 }
 
 type rankArticlesResponse struct {
@@ -130,6 +131,7 @@ func (h *Handler) rankArticles(w http.ResponseWriter, r *http.Request) {
 			ArticleID: ranking.ArticleID,
 			Score:     ranking.Score,
 			Reason:    ranking.Reason,
+			Category:  ranking.Category,
 		})
 	}
 	httpserver.WriteJSON(w, http.StatusOK, rankArticlesResponse{

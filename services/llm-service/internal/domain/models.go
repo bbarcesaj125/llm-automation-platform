@@ -20,6 +20,7 @@ type RankedArticle struct {
 	ArticleID string
 	Score     int
 	Reason    string
+	Category  string
 }
 
 type RankResult struct {

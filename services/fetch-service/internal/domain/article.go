@@ -8,6 +8,7 @@ type Source struct {
 	Days      int
 	MinPoints int
 	Limit     int
+	Priority  int
 }
 
 type Article struct {
@@ -22,4 +23,5 @@ type Article struct {
 	Points            int
 	Comments          int
 	Tags              []string
+	SourcePriority    int
 }

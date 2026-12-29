@@ -12,9 +12,10 @@ and correlation.
 ## Newsletter workflow
 
 Trigger manually with `Run Newsletter`, or on a schedule with
-`Scheduled Newsletter` (default: Monday 08:00 UTC; edit the inject node's
-crontab in Node-RED to change it). Scheduled runs use a stable idempotency key
-per UTC hour slot so retries do not create duplicate runs.
+`Scheduled Newsletter` (default: Saturday 08:00 `Europe/Paris`; edit the inject
+node's crontab in Node-RED to change it). The Node-RED container uses
+`TZ=Europe/Paris`, and scheduled runs use a stable idempotency key per UTC
+hour slot so retries do not create duplicate runs.
 
 Required configuration:
 

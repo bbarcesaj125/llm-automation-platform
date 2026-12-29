@@ -125,6 +125,7 @@ services:
       dockerfile: infra/docker/Dockerfile.node-red
     environment:
       NODE_RED_CREDENTIAL_SECRET: ${NODE_RED_CREDENTIAL_SECRET:-}
+      TZ: ${TZ:-Europe/Paris}
       WORKFLOW_SERVICE_URL: http://workflow-service:8080
       FETCH_SERVICE_URL: http://fetch-service:8081
       LLM_SERVICE_URL: http://llm-service:8082

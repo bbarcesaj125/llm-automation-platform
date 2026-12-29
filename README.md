@@ -34,9 +34,9 @@ make check
   excerpts are sparse, and Hacker News discussions are summarized from comment
   excerpts.
 - `llm-service` implements OpenRouter ranking/summarization with versioned
-  prompts (v2 ranking, v5 summarization with discussion takeaways,
-  categories, an editorial intro, and extraction-leak guards) and
-  structured-output validation.
+  prompts (v2 ranking, v6 summarization with discussion takeaways,
+  categories, an editorial intro, email subject/preheader metadata, and
+  extraction-leak guards) and structured-output validation.
 - `newsletter-service` implements deterministic HTML rendering with escaped
   content.
 - Node-RED contains the newsletter reference workflow with manual and scheduled

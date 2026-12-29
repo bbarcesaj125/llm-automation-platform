@@ -58,6 +58,7 @@ Produced by `llm-service` from enriched ranked articles and prompt
 - category label per article (`ai`, `security`, `open-source`,
   `engineering`, `science`, `policy`, `other`)
 - a 1–2 sentence `editorial_intro` for the weekly issue
+- a short `email_subject` hook and `preheader` preview text
 - structured output validated against the service schema
 
 ### Newsletter
@@ -78,6 +79,8 @@ Node-RED persists state through `workflow-service` under these top-level keys:
   "ranked_articles": [],
   "summaries": [],
   "editorial_intro": "",
+  "email_subject": "",
+  "preheader": "",
   "newsletter": {
     "html": ""
   }

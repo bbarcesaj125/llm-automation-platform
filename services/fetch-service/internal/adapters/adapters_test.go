@@ -276,6 +276,41 @@ func TestExtractArticleText(t *testing.T) {
 	}
 }
 
+func TestExtractReadableText(t *testing.T) {
+	paragraph := strings.Repeat("Readable article content explains a substantial technical topic clearly. ", 6)
+	page := `<html><head><title>Readable Title</title></head><body><nav>Home Subscribe</nav><article><h1>Readable Title</h1><p>` + paragraph + `</p><p>Second paragraph adds more detail.</p></article><footer>Copyright footer</footer></body></html>`
+	pageURL, _ := url.Parse("https://example.com/article")
+	text, ok := ExtractReadableText([]byte(page), pageURL)
+	if !ok {
+		t.Fatal("ExtractReadableText returned no content")
+	}
+	if !strings.Contains(text, "Readable article content") || !strings.Contains(text, "Second paragraph") {
+		t.Fatalf("unexpected readable text: %q", text)
+	}
+	if strings.Contains(text, "Home Subscribe") || strings.Contains(text, "Copyright footer") {
+		t.Fatalf("boilerplate leaked: %q", text)
+	}
+}
+
+func TestFetchPageTextUsesReadableExtraction(t *testing.T) {
+	paragraph := strings.Repeat("Readable article content explains a substantial technical topic clearly. ", 6)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte(`<html><body><nav>Navigation</nav><main><article><h1>Title</h1><p>` + paragraph + `</p></article></main><footer>Footer</footer></body></html>`))
+	}))
+	defer server.Close()
+
+	fetcher := NewFetcher(time.Second, 0)
+	fetcher.allowPrivate = true
+	text, err := fetcher.FetchPageText(context.Background(), server.URL+"/article")
+	if err != nil {
+		t.Fatalf("FetchPageText returned error: %v", err)
+	}
+	if !strings.Contains(text, "Readable article content") || strings.Contains(text, "Navigation") {
+		t.Fatalf("unexpected page text: %q", text)
+	}
+}
+
 func TestFetchHNDiscussion(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

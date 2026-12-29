@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 
+	"codeberg.org/readeck/go-readability/v2"
 	"golang.org/x/net/html"
 
 	"github.com/bbarcesaj125/llm-automation-platform/services/fetch-service/internal/service"
@@ -31,11 +32,32 @@ func (f *Fetcher) FetchPageText(ctx context.Context, pageURL string) (string, er
 	if err != nil {
 		return "", err
 	}
+	if text, ok := ExtractReadableText(payload, parsedURL); ok {
+		return truncateRunes(text, maxExtractedPageRunes), nil
+	}
 	text, err := ExtractArticleText(payload)
 	if err != nil {
 		return "", service.NewError("fetch_invalid_response", "page could not be parsed", false)
 	}
 	return text, nil
+}
+
+// ExtractReadableText uses go-readability first and returns false when the
+// result is missing or too short to be useful.
+func ExtractReadableText(payload []byte, pageURL *url.URL) (string, bool) {
+	article, err := readability.FromReader(bytes.NewReader(payload), pageURL)
+	if err != nil || article.Node == nil {
+		return "", false
+	}
+	var buffer bytes.Buffer
+	if err := article.RenderText(&buffer); err != nil {
+		return "", false
+	}
+	text := strings.Join(strings.Fields(buffer.String()), " ")
+	if len([]rune(text)) < 200 {
+		return "", false
+	}
+	return text, true
 }
 
 type hnItem struct {

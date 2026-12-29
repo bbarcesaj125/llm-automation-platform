@@ -138,7 +138,7 @@ Europe/Paris; Node-RED container uses `TZ=Europe/Paris`):
      - groups by `source`
      - scores by engagement + freshness
      - round-robin with per-source and total caps
-     - `MAX_CANDIDATE_ARTICLES=35`, `MAX_CANDIDATES_PER_SOURCE=12`
+     - `MAX_CANDIDATE_ARTICLES=45`, `MAX_CANDIDATES_PER_SOURCE=8`
    - `POST llm-service /v1/rank-articles`
 7. `Prepare Persist Ranking` -> state `ranked_articles`
 8. `Prepare Enrich`

@@ -21,15 +21,15 @@ Required configuration:
 
 - `SOURCES_JSON`: JSON array of fetch sources. Exemplar:
   ```json
-  [{"type":"hn","days":7,"min_points":100,"limit":25},{"type":"lobsters","days":7,"limit":25},{"type":"rss","url":"https://feeds.arstechnica.com/arstechnica/index","limit":15},{"type":"rss","url":"https://simonwillison.net/atom/everything/","limit":10}]
+  [{"type":"hn","days":7,"min_points":100,"limit":25},{"type":"lobsters","days":7,"limit":25},{"type":"rss","url":"https://feeds.arstechnica.com/arstechnica/index","limit":15},{"type":"rss","url":"https://simonwillison.net/atom/everything/","limit":10},{"type":"rss","url":"https://www.latent.space/feed","limit":10},{"type":"rss","url":"https://newsletter.pragmaticengineer.com/feed","limit":8},{"type":"rss","url":"https://blog.cloudflare.com/rss/","limit":10},{"type":"rss","url":"https://blog.trailofbits.com/feed/","limit":10}]
   ```
 - `FEED_URLS`: legacy comma-separated RSS fallback used only when
   `SOURCES_JSON` is empty
 - `NEWSLETTER_TO`: comma-separated newsletter recipient emails (required)
 - `NEWSLETTER_TITLE`: optional newsletter title
-- `MAX_CANDIDATE_ARTICLES`: candidate cap sent to ranking (default 35)
+- `MAX_CANDIDATE_ARTICLES`: candidate cap sent to ranking (default 45)
 - `MAX_CANDIDATES_PER_SOURCE`: per-source candidate cap before ranking
-  (default 12)
+  (default 8)
 - `MAX_ARTICLES`: number of top-ranked articles summarized/emailed (default 10)
 - `SERVICE_RETRY_ATTEMPTS`: total attempts per service call (default 3)
 - `SERVICE_REQUEST_TIMEOUT_MS`: per-request HTTP timeout for service calls (default 90000)

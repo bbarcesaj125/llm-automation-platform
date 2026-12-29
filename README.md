@@ -81,3 +81,7 @@ Docker Compose is the deployment target for the Debian/OVH VPS. Keep internal
 services unexposed; only bind Node-RED to localhost or publish it through a
 controlled TLS reverse proxy and firewall. Replace default credentials in
 `infra/.env` on the VPS and never commit secrets.
+
+## License
+
+MIT License. See [LICENSE](LICENSE).

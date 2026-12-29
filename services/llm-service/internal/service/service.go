@@ -13,14 +13,14 @@ import (
 
 const (
 	DefaultRankPromptVersion      = "v2"
-	DefaultSummarizePromptVersion = "v6"
+	DefaultSummarizePromptVersion = "v7"
 	rankCapability                = "rank_articles"
 	summarizeCapability           = "summarize_articles"
 	rankPromptContentLen          = 700
 	summarizePromptContentLen     = 1800
 	summarizeDiscussionLen        = 1500
 	maxDiscussionSummaryLen       = 300
-	maxEditorialIntroLen          = 400
+	maxEditorialIntroLen          = 600
 	maxEmailSubjectLen            = 50
 	maxPreheaderLen               = 120
 )
@@ -210,7 +210,7 @@ func (s *Service) SummarizeArticles(ctx context.Context, articles []domain.Artic
 		return domain.SummarizeResult{}, Metadata{}, NewError("llm_invalid_output", "LLM editorial intro is required", true)
 	}
 	if utf8.RuneCountInString(editorialIntro) > maxEditorialIntroLen {
-		return domain.SummarizeResult{}, Metadata{}, NewError("llm_invalid_output", "LLM editorial intro must be at most 400 characters", true)
+		return domain.SummarizeResult{}, Metadata{}, NewError("llm_invalid_output", "LLM editorial intro must be at most 600 characters", true)
 	}
 	if containsMetaCommentary(editorialIntro) {
 		return domain.SummarizeResult{}, Metadata{}, NewError("llm_invalid_output", "LLM editorial intro exposes extraction details", true)

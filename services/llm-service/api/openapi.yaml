@@ -214,7 +214,7 @@ components:
         prompt_version:
           type: string
           pattern: '^v[0-9]+$'
-          description: Prompt version to load; defaults to v2 for ranking and v6 for summarization.
+          description: Prompt version to load; defaults to v2 for ranking and v7 for summarization.
     Metadata:
       type: object
       required:
@@ -290,7 +290,7 @@ components:
       properties:
         editorial_intro:
           type: string
-          maxLength: 400
+          maxLength: 600
         email_subject:
           type: string
           maxLength: 50

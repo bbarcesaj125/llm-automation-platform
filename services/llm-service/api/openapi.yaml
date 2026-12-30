@@ -101,6 +101,39 @@ paths:
           $ref: '#/components/responses/BadGateway'
         '504':
           $ref: '#/components/responses/GatewayTimeout'
+  /v1/cluster-stories:
+    post:
+      operationId: clusterStories
+      summary: Group ranked articles by underlying story
+      description: Calls the configured LLM provider using the cluster_stories prompt and validates structured story clusters.
+      parameters:
+        - $ref: '#/components/parameters/RunIDHeader'
+        - $ref: '#/components/parameters/StepIDHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClusterArticlesRequest'
+      responses:
+        '200':
+          description: Story clusters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClusterStoriesResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
 components:
   parameters:
     RunIDHeader:
@@ -214,7 +247,7 @@ components:
         prompt_version:
           type: string
           pattern: '^v[0-9]+$'
-          description: Prompt version to load; defaults to v3 for ranking and v9 for summarization.
+          description: Prompt version to load; defaults to v3 for ranking and v10 for summarization.
     Metadata:
       type: object
       required:
@@ -266,6 +299,104 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RankedArticle'
+        metadata:
+          $ref: '#/components/schemas/Metadata'
+    ClusterArticle:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+      properties:
+        id:
+          type: string
+          minLength: 1
+        title:
+          type: string
+        url:
+          type: string
+        source:
+          type: string
+        discussion_url:
+          type: string
+        published_at:
+          type: string
+          format: date-time
+        content:
+          type: string
+        discussion_excerpt:
+          type: string
+        points:
+          type: integer
+        comments:
+          type: integer
+        tags:
+          type: array
+          items:
+            type: string
+        rank_score:
+          type: integer
+        rank_category:
+          type: string
+        rank_reason:
+          type: string
+    ClusterArticlesRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - articles
+      properties:
+        articles:
+          type: array
+          minItems: 1
+          maxItems: 40
+          items:
+            $ref: '#/components/schemas/ClusterArticle'
+        prompt_version:
+          type: string
+          pattern: '^v[0-9]+$'
+          description: Prompt version to load; defaults to v1 for story clustering.
+    ClusterAssignment:
+      type: object
+      required:
+        - article_id
+        - role
+      properties:
+        article_id:
+          type: string
+        role:
+          type: string
+          enum:
+            - primary
+            - supporting
+            - duplicate
+        distinct_value:
+          type: string
+          maxLength: 120
+    StoryCluster:
+      type: object
+      required:
+        - topic
+        - articles
+      properties:
+        topic:
+          type: string
+          minLength: 1
+          maxLength: 80
+        articles:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/ClusterAssignment'
+    ClusterStoriesResponse:
+      type: object
+      required:
+        - clusters
+        - metadata
+      properties:
+        clusters:
+          type: array
+          items:
+            $ref: '#/components/schemas/StoryCluster'
         metadata:
           $ref: '#/components/schemas/Metadata'
     SummarizedArticle:

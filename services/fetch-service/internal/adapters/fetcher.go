@@ -35,6 +35,7 @@ type Fetcher struct {
 	hnItemURLPrefix  string
 	lobstersHottest  string
 	lobstersNewest   string
+	lobstersStoryURL string
 }
 
 func NewFetcher(timeout time.Duration, maxResponseBytes int64) *Fetcher {
@@ -47,6 +48,7 @@ func NewFetcher(timeout time.Duration, maxResponseBytes int64) *Fetcher {
 		hnItemURLPrefix:  "https://hn.algolia.com/api/v1/items/",
 		lobstersHottest:  "https://lobste.rs/hottest.json",
 		lobstersNewest:   "https://lobste.rs/newest.json",
+		lobstersStoryURL: "https://lobste.rs/s/",
 	}
 	dialer := &net.Dialer{Timeout: 5 * time.Second}
 	transport := &http.Transport{

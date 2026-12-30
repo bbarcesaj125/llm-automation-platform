@@ -68,7 +68,7 @@ func TestBuildNewsletterRequiresCorrelation(t *testing.T) {
 
 func TestBuildNewsletterSuccess(t *testing.T) {
 	handler := newTestHandler(&stubRenderer{html: "<html>newsletter</html>"})
-	req := httptest.NewRequest(http.MethodPost, "/v1/build-newsletter", strings.NewReader(`{"title":"Weekly","sections":[{"article_id":"a1","title":"First","url":"https://example.com/a1","summary":"Summary"}]}`))
+	req := httptest.NewRequest(http.MethodPost, "/v1/build-newsletter", strings.NewReader(`{"title":"Weekly","sections":[{"article_id":"a1","title":"First","url":"https://example.com/a1","summary":"Summary","related":[{"article_id":"a2","title":"Related","url":"https://example.com/a2","source":"Example","note":"Adds data"}]}]}`))
 	req.Header.Set(httpserver.RunIDHeader, testRunID)
 	req.Header.Set(httpserver.StepIDHeader, "build-1")
 	rec := httptest.NewRecorder()

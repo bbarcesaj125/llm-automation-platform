@@ -27,6 +27,7 @@ func NewHandler(svc *service.Service, logger *slog.Logger) *Handler {
 func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/rank-articles", h.rankArticles)
 	mux.HandleFunc("POST /v1/summarize-articles", h.summarizeArticles)
+	mux.HandleFunc("POST /v1/cluster-stories", h.clusterStories)
 }
 
 type articleInput struct {
@@ -46,6 +47,34 @@ type articleInput struct {
 type articlesRequest struct {
 	Articles      []articleInput `json:"articles"`
 	PromptVersion string         `json:"prompt_version,omitempty"`
+}
+
+type clusterArticleInput struct {
+	articleInput
+	RankScore    int    `json:"rank_score,omitempty"`
+	RankCategory string `json:"rank_category,omitempty"`
+	RankReason   string `json:"rank_reason,omitempty"`
+}
+
+type clusterRequest struct {
+	Articles      []clusterArticleInput `json:"articles"`
+	PromptVersion string                `json:"prompt_version,omitempty"`
+}
+
+type clusterAssignmentResponse struct {
+	ArticleID     string `json:"article_id"`
+	Role          string `json:"role"`
+	DistinctValue string `json:"distinct_value,omitempty"`
+}
+
+type storyClusterResponse struct {
+	Topic    string                      `json:"topic"`
+	Articles []clusterAssignmentResponse `json:"articles"`
+}
+
+type clusterStoriesResponse struct {
+	Clusters []storyClusterResponse `json:"clusters"`
+	Metadata metadataResponse       `json:"metadata"`
 }
 
 type metadataResponse struct {
@@ -136,6 +165,64 @@ func (h *Handler) rankArticles(w http.ResponseWriter, r *http.Request) {
 	}
 	httpserver.WriteJSON(w, http.StatusOK, rankArticlesResponse{
 		Rankings: rankings,
+		Metadata: toMetadataResponse(metadata),
+	})
+}
+
+func (h *Handler) clusterStories(w http.ResponseWriter, r *http.Request) {
+	const operation = "cluster_stories"
+
+	if _, ok := h.requireCorrelation(w, r, operation); !ok {
+		return
+	}
+	var request clusterRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		h.writeDecodeError(w, r, operation, err)
+		return
+	}
+	articles := make([]domain.ClusterInputArticle, 0, len(request.Articles))
+	for _, input := range request.Articles {
+		articles = append(articles, domain.ClusterInputArticle{
+			Article: domain.Article{
+				ID:                input.ID,
+				Title:             input.Title,
+				URL:               input.URL,
+				Source:            input.Source,
+				DiscussionURL:     input.DiscussionURL,
+				PublishedAt:       input.PublishedAt,
+				Content:           input.Content,
+				DiscussionExcerpt: input.DiscussionExcerpt,
+				Points:            input.Points,
+				Comments:          input.Comments,
+				Tags:              input.Tags,
+			},
+			RankScore:    input.RankScore,
+			RankCategory: input.RankCategory,
+			RankReason:   input.RankReason,
+		})
+	}
+	result, metadata, err := h.service.ClusterStories(r.Context(), articles, request.PromptVersion)
+	if err != nil {
+		h.writeServiceError(w, r, operation, err)
+		return
+	}
+	clusters := make([]storyClusterResponse, 0, len(result.Clusters))
+	for _, cluster := range result.Clusters {
+		assignments := make([]clusterAssignmentResponse, 0, len(cluster.Articles))
+		for _, assignment := range cluster.Articles {
+			assignments = append(assignments, clusterAssignmentResponse{
+				ArticleID:     assignment.ArticleID,
+				Role:          assignment.Role,
+				DistinctValue: assignment.DistinctValue,
+			})
+		}
+		clusters = append(clusters, storyClusterResponse{
+			Topic:    cluster.Topic,
+			Articles: assignments,
+		})
+	}
+	httpserver.WriteJSON(w, http.StatusOK, clusterStoriesResponse{
+		Clusters: clusters,
 		Metadata: toMetadataResponse(metadata),
 	})
 }

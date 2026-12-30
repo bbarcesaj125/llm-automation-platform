@@ -15,9 +15,11 @@ import (
 )
 
 const (
-	maxExtractedPageRunes = 12000
-	maxHNCommentCount     = 15
-	maxHNCommentChars     = 5000
+	maxExtractedPageRunes   = 12000
+	maxHNCommentCount       = 15
+	maxHNCommentChars       = 5000
+	maxLobstersCommentCount = 15
+	maxLobstersCommentChars = 5000
 )
 
 func (f *Fetcher) FetchPageText(ctx context.Context, pageURL string) (string, error) {
@@ -82,23 +84,71 @@ func (f *Fetcher) FetchHNDiscussion(ctx context.Context, itemID string) (string,
 }
 
 func collectHNComments(nodes []hnItem, comments *[]string, remaining *int) {
-	for _, node := range nodes {
-		if len(*comments) >= maxHNCommentCount || *remaining <= 0 {
-			return
-		}
+	queue := append([]hnItem(nil), nodes...)
+	for len(queue) > 0 && len(*comments) < maxHNCommentCount && *remaining > 0 {
+		node := queue[0]
+		queue = queue[1:]
+		queue = append(queue, node.Children...)
 		text := cleanText(node.Text)
-		if text != "" {
-			limit := 700
-			runes := []rune(text)
-			if len(runes) > limit {
-				runes = runes[:limit]
-			}
-			text = string(runes)
-			*comments = append(*comments, text)
-			*remaining -= len(runes)
+		if text == "" {
+			continue
 		}
-		collectHNComments(node.Children, comments, remaining)
+		limit := 700
+		runes := []rune(text)
+		if len(runes) > limit {
+			runes = runes[:limit]
+		}
+		*comments = append(*comments, string(runes))
+		*remaining -= len(runes)
 	}
+}
+
+type lobstersStoryDetail struct {
+	Comments []lobstersComment `json:"comments"`
+}
+
+type lobstersComment struct {
+	CommentPlain string `json:"comment_plain"`
+	Comment      string `json:"comment"`
+	Score        int    `json:"score"`
+	IsDeleted    bool   `json:"is_deleted"`
+	IsModerated  bool   `json:"is_moderated"`
+}
+
+func (f *Fetcher) FetchLobstersDiscussion(ctx context.Context, storyID string) (string, error) {
+	payload, err := f.get(ctx, f.lobstersStoryURL+url.PathEscape(storyID)+".json", "application/json")
+	if err != nil {
+		return "", err
+	}
+	var story lobstersStoryDetail
+	if err := json.Unmarshal(payload, &story); err != nil {
+		return "", service.NewError("fetch_invalid_response", "Lobsters discussion could not be parsed", false)
+	}
+	comments := make([]string, 0, maxLobstersCommentCount)
+	remaining := maxLobstersCommentChars
+	for _, comment := range story.Comments {
+		if len(comments) >= maxLobstersCommentCount || remaining <= 0 {
+			break
+		}
+		if comment.IsDeleted || comment.IsModerated {
+			continue
+		}
+		text := cleanText(comment.CommentPlain)
+		if text == "" {
+			text = cleanText(comment.Comment)
+		}
+		if text == "" {
+			continue
+		}
+		limit := 700
+		runes := []rune(text)
+		if len(runes) > limit {
+			runes = runes[:limit]
+		}
+		comments = append(comments, string(runes))
+		remaining -= len(runes)
+	}
+	return strings.Join(comments, "\n\n"), nil
 }
 
 var skipHTMLTags = map[string]struct{}{

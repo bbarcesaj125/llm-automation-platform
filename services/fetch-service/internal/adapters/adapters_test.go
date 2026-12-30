@@ -316,7 +316,7 @@ func TestFetchHNDiscussion(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"id":123,"children":[
 			{"id":1,"text":"<p>First top comment</p>","children":[{"id":2,"text":"A reply comment","children":[]}]},
-			{"id":3,"text":"","children":[]}
+			{"id":3,"text":"Second top comment","children":[]}
 		]}`))
 	}))
 	defer server.Close()
@@ -328,8 +328,41 @@ func TestFetchHNDiscussion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FetchHNDiscussion returned error: %v", err)
 	}
-	if !strings.Contains(excerpt, "First top comment") || !strings.Contains(excerpt, "A reply comment") {
+	if !strings.Contains(excerpt, "First top comment") || !strings.Contains(excerpt, "A reply comment") || !strings.Contains(excerpt, "Second top comment") {
 		t.Fatalf("excerpt = %q", excerpt)
+	}
+	if strings.Index(excerpt, "Second top comment") > strings.Index(excerpt, "A reply comment") {
+		t.Fatalf("top-level comments should be collected breadth-first: %q", excerpt)
+	}
+}
+
+func TestFetchLobstersDiscussion(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/s/abc.json" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"comments":[
+			{"comment_plain":"Substantive argument","comment":"<p>Substantive argument</p>","score":10},
+			{"comment_plain":"Deleted comment","is_deleted":true},
+			{"comment_plain":"Second view","comment":"<p>Second view</p>","score":4}
+		]}`))
+	}))
+	defer server.Close()
+
+	fetcher := NewFetcher(time.Second, 0)
+	fetcher.allowPrivate = true
+	fetcher.lobstersStoryURL = server.URL + "/s/"
+	excerpt, err := fetcher.FetchLobstersDiscussion(context.Background(), "abc")
+	if err != nil {
+		t.Fatalf("FetchLobstersDiscussion returned error: %v", err)
+	}
+	if !strings.Contains(excerpt, "Substantive argument") || !strings.Contains(excerpt, "Second view") {
+		t.Fatalf("excerpt = %q", excerpt)
+	}
+	if strings.Contains(excerpt, "Deleted comment") {
+		t.Fatalf("deleted comment leaked: %q", excerpt)
 	}
 }
 

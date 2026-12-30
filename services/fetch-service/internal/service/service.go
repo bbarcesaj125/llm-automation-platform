@@ -48,6 +48,7 @@ type Fetcher interface {
 	FetchLobsters(ctx context.Context, days, limit int) ([]domain.Article, error)
 	FetchPageText(ctx context.Context, pageURL string) (string, error)
 	FetchHNDiscussion(ctx context.Context, itemID string) (string, error)
+	FetchLobstersDiscussion(ctx context.Context, storyID string) (string, error)
 }
 
 type Service struct {
@@ -153,6 +154,13 @@ func (s *Service) enrichArticle(ctx context.Context, article domain.Article) dom
 				enriched.DiscussionExcerpt = truncateRunes(excerpt, enrichMaxDiscussionRunes)
 			}
 		}
+	} else if storyID, ok := lobstersStoryID(article.DiscussionURL); ok && article.Comments >= enrichMinComments {
+		if excerpt, err := s.fetcher.FetchLobstersDiscussion(ctx, storyID); err == nil {
+			excerpt = strings.TrimSpace(excerpt)
+			if excerpt != "" {
+				enriched.DiscussionExcerpt = truncateRunes(excerpt, enrichMaxDiscussionRunes)
+			}
+		}
 	}
 	return enriched
 }
@@ -183,6 +191,30 @@ func hnItemID(discussionURL string) (string, bool) {
 	}
 	for _, r := range id {
 		if r < '0' || r > '9' {
+			return "", false
+		}
+	}
+	return id, true
+}
+
+func lobstersStoryID(discussionURL string) (string, bool) {
+	parsed, err := url.Parse(strings.TrimSpace(discussionURL))
+	if err != nil {
+		return "", false
+	}
+	if strings.ToLower(parsed.Hostname()) != "lobste.rs" {
+		return "", false
+	}
+	parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+	if len(parts) < 2 || parts[0] != "s" {
+		return "", false
+	}
+	id := strings.TrimSpace(parts[1])
+	if id == "" {
+		return "", false
+	}
+	for _, r := range id {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') {
 			return "", false
 		}
 	}

@@ -2,6 +2,14 @@ package domain
 
 import "time"
 
+type RelatedArticle struct {
+	ArticleID string
+	Title     string
+	URL       string
+	Source    string
+	Note      string
+}
+
 type Section struct {
 	ArticleID          string
 	Title              string
@@ -15,6 +23,7 @@ type Section struct {
 	CategoryText       string
 	Summary            string
 	DiscussionSummary  string
+	Related            []RelatedArticle
 }
 
 type Newsletter struct {

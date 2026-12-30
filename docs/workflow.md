@@ -99,6 +99,7 @@ The initial state may be stored as JSONB:
 {
   "articles": [],
   "ranked_articles": [],
+  "story_clusters": [],
   "summaries": [],
   "newsletter": {
     "html": ""

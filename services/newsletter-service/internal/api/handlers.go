@@ -29,15 +29,24 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/send-newsletter", h.sendNewsletter)
 }
 
+type relatedInput struct {
+	ArticleID string `json:"article_id"`
+	Title     string `json:"title"`
+	URL       string `json:"url"`
+	Source    string `json:"source,omitempty"`
+	Note      string `json:"note"`
+}
+
 type sectionInput struct {
-	ArticleID         string     `json:"article_id"`
-	Title             string     `json:"title"`
-	URL               string     `json:"url,omitempty"`
-	PublishedAt       *time.Time `json:"published_at,omitempty"`
-	DiscussionURL     string     `json:"discussion_url,omitempty"`
-	Category          string     `json:"category,omitempty"`
-	Summary           string     `json:"summary"`
-	DiscussionSummary string     `json:"discussion_summary,omitempty"`
+	ArticleID         string         `json:"article_id"`
+	Title             string         `json:"title"`
+	URL               string         `json:"url,omitempty"`
+	PublishedAt       *time.Time     `json:"published_at,omitempty"`
+	DiscussionURL     string         `json:"discussion_url,omitempty"`
+	Category          string         `json:"category,omitempty"`
+	Summary           string         `json:"summary"`
+	DiscussionSummary string         `json:"discussion_summary,omitempty"`
+	Related           []relatedInput `json:"related,omitempty"`
 }
 
 type buildRequest struct {
@@ -76,6 +85,16 @@ func (h *Handler) buildNewsletter(w http.ResponseWriter, r *http.Request) {
 
 	sections := make([]domain.Section, 0, len(request.Sections))
 	for _, section := range request.Sections {
+		related := make([]domain.RelatedArticle, 0, len(section.Related))
+		for _, item := range section.Related {
+			related = append(related, domain.RelatedArticle{
+				ArticleID: item.ArticleID,
+				Title:     item.Title,
+				URL:       item.URL,
+				Source:    item.Source,
+				Note:      item.Note,
+			})
+		}
 		sections = append(sections, domain.Section{
 			ArticleID:         section.ArticleID,
 			Title:             section.Title,
@@ -85,6 +104,7 @@ func (h *Handler) buildNewsletter(w http.ResponseWriter, r *http.Request) {
 			Category:          section.Category,
 			Summary:           section.Summary,
 			DiscussionSummary: section.DiscussionSummary,
+			Related:           related,
 		})
 	}
 	html, err := h.service.Build(r.Context(), domain.Newsletter{Title: request.Title, Intro: request.Intro, Preheader: request.Preheader, Sections: sections})

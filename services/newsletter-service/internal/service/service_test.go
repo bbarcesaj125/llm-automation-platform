@@ -90,6 +90,66 @@ func TestBuildValidationErrors(t *testing.T) {
 	}
 }
 
+func TestBuildNormalizesRelatedArticles(t *testing.T) {
+	renderer := &stubRenderer{result: "<html>ok</html>"}
+	svc := New(renderer, &stubSender{})
+	newsletter := sampleNewsletter()
+	newsletter.Sections[0].Related = []domain.RelatedArticle{{
+		ArticleID: " a2 ",
+		Title:     " Related ",
+		URL:       " https://example.com/a2 ",
+		Source:    " Example ",
+		Note:      " Adds data ",
+	}}
+	if _, err := svc.Build(context.Background(), newsletter); err != nil {
+		t.Fatalf("Build returned error: %v", err)
+	}
+	related := renderer.got.Sections[0].Related
+	if len(related) != 1 || related[0].ArticleID != "a2" || related[0].Title != "Related" || related[0].URL != "https://example.com/a2" || related[0].Source != "Example" || related[0].Note != "Adds data" {
+		t.Fatalf("normalized related = %+v", related)
+	}
+}
+
+func TestBuildRelatedValidationErrors(t *testing.T) {
+	svc := New(&stubRenderer{}, &stubSender{})
+	base := func(related []domain.RelatedArticle) domain.Newsletter {
+		newsletter := sampleNewsletter()
+		newsletter.Sections[0].Related = related
+		return newsletter
+	}
+	valid := func(id, url string) domain.RelatedArticle {
+		return domain.RelatedArticle{ArticleID: id, Title: "Related", URL: url, Note: "Adds data"}
+	}
+	tests := []struct {
+		name       string
+		newsletter domain.Newsletter
+	}{
+		{name: "too many related", newsletter: base([]domain.RelatedArticle{
+			valid("a2", "https://example.com/a2"),
+			valid("a3", "https://example.com/a3"),
+			valid("a4", "https://example.com/a4"),
+		})},
+		{name: "duplicate primary id", newsletter: base([]domain.RelatedArticle{valid("a1", "https://example.com/a2")})},
+		{name: "duplicate primary url", newsletter: base([]domain.RelatedArticle{valid("a2", "https://example.com/a1")})},
+		{name: "duplicate related url", newsletter: base([]domain.RelatedArticle{
+			valid("a2", "https://example.com/a2"),
+			valid("a3", "https://example.com/a2"),
+		})},
+		{name: "invalid url", newsletter: base([]domain.RelatedArticle{valid("a2", "javascript:alert(1)")})},
+		{name: "missing note", newsletter: base([]domain.RelatedArticle{{ArticleID: "a2", Title: "Related", URL: "https://example.com/a2"}})},
+		{name: "note too long", newsletter: base([]domain.RelatedArticle{{ArticleID: "a2", Title: "Related", URL: "https://example.com/a2", Note: strings.Repeat("a", 121)}})},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := svc.Build(context.Background(), test.newsletter)
+			var appErr *Error
+			if !errors.As(err, &appErr) || appErr.Code != "invalid_request" {
+				t.Fatalf("error = %#v, want invalid_request", err)
+			}
+		})
+	}
+}
+
 func TestBuildRendererError(t *testing.T) {
 	svc := New(&stubRenderer{err: errors.New("boom")}, &stubSender{})
 	_, err := svc.Build(context.Background(), sampleNewsletter())

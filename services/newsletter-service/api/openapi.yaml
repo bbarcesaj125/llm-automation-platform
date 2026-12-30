@@ -199,6 +199,40 @@ components:
         discussion_summary:
           type: string
           maxLength: 300
+        related:
+          type: array
+          maxItems: 2
+          description: Optional supporting links for the same story cluster.
+          items:
+            $ref: '#/components/schemas/RelatedArticle'
+    RelatedArticle:
+      type: object
+      additionalProperties: false
+      required:
+        - article_id
+        - title
+        - url
+        - note
+      properties:
+        article_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        url:
+          type: string
+          format: uri
+          maxLength: 2048
+        source:
+          type: string
+          maxLength: 120
+        note:
+          type: string
+          minLength: 1
+          maxLength: 120
     BuildNewsletterRequest:
       type: object
       additionalProperties: false

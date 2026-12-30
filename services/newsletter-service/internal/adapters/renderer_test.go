@@ -32,6 +32,13 @@ func TestTemplateRendererEscapesAndIsDeterministic(t *testing.T) {
 			CategoryText:       "#B54708",
 			Summary:            `Summary & "quotes"`,
 			DiscussionSummary:  `Discussion & <script>alert(1)</script>`,
+			Related: []domain.RelatedArticle{{
+				ArticleID: "a2",
+				Title:     `Related <i>title</i>`,
+				URL:       "https://example.org/related?a=1&b=2",
+				Source:    `Example & Co`,
+				Note:      `Adds "benchmark" data`,
+			}},
 		}},
 	}
 
@@ -66,5 +73,11 @@ func TestTemplateRendererEscapesAndIsDeterministic(t *testing.T) {
 	}
 	if !strings.Contains(first, "A preview &amp; &#34;summary&#34; for the inbox.") || !strings.Contains(first, "Top story") || !strings.Contains(first, "background:#171717") || !strings.Contains(first, "7px 7px 0 #FF6B2C") {
 		t.Fatalf("expected preheader and featured card styling in output: %s", first)
+	}
+	if !strings.Contains(first, "More on this story") || !strings.Contains(first, "Related &lt;i&gt;title&lt;/i&gt;") || !strings.Contains(first, `href="https://example.org/related?a=1&amp;b=2"`) || !strings.Contains(first, "Example &amp; Co") || !strings.Contains(first, "Adds &#34;benchmark&#34; data") {
+		t.Fatalf("expected related links in output: %s", first)
+	}
+	if strings.Contains(first, "Related <i>title</i>") {
+		t.Fatalf("unescaped related title in output: %s", first)
 	}
 }

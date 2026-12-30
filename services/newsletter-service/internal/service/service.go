@@ -20,6 +20,10 @@ const (
 	maxURLLength         = 2048
 	maxRecipients        = 20
 	maxDiscussionSummary = 300
+	maxRelated           = 2
+	maxRelatedTitle      = 200
+	maxRelatedSource     = 120
+	maxRelatedNote       = 120
 )
 
 type categoryStyle struct {
@@ -194,7 +198,68 @@ func validateAndNormalize(newsletter domain.Newsletter) (domain.Newsletter, erro
 		normalized.CategoryLabel = style.label
 		normalized.CategoryBackground = style.background
 		normalized.CategoryText = style.text
+		related, err := normalizeRelated(section.Related, normalized.ArticleID, normalized.URL)
+		if err != nil {
+			return domain.Newsletter{}, err
+		}
+		normalized.Related = related
 		sections = append(sections, normalized)
 	}
 	return domain.Newsletter{Title: title, Intro: intro, Preheader: preheader, Sections: sections}, nil
+}
+
+func normalizeRelated(inputs []domain.RelatedArticle, primaryArticleID, primaryURL string) ([]domain.RelatedArticle, error) {
+	if len(inputs) == 0 {
+		return nil, nil
+	}
+	if len(inputs) > maxRelated {
+		return nil, NewError("invalid_request", "section related must contain at most 2 items", false)
+	}
+	related := make([]domain.RelatedArticle, 0, len(inputs))
+	seenIDs := make(map[string]struct{}, len(inputs))
+	seenURLs := make(map[string]struct{}, len(inputs))
+	for _, input := range inputs {
+		item := domain.RelatedArticle{
+			ArticleID: strings.TrimSpace(input.ArticleID),
+			Title:     strings.TrimSpace(input.Title),
+			URL:       strings.TrimSpace(input.URL),
+			Source:    strings.TrimSpace(input.Source),
+			Note:      strings.TrimSpace(input.Note),
+		}
+		if item.ArticleID == "" || len(item.ArticleID) > 128 {
+			return nil, NewError("invalid_request", "related article_id is required", false)
+		}
+		if item.ArticleID == primaryArticleID {
+			return nil, NewError("invalid_request", "related article must not duplicate the primary article", false)
+		}
+		if _, duplicate := seenIDs[item.ArticleID]; duplicate {
+			return nil, NewError("invalid_request", "related article_id values must be unique", false)
+		}
+		seenIDs[item.ArticleID] = struct{}{}
+		if item.Title == "" || utf8.RuneCountInString(item.Title) > maxRelatedTitle || strings.ContainsAny(item.Title, "\r\n") {
+			return nil, NewError("invalid_request", "related title must be 1-200 characters without newlines", false)
+		}
+		if item.URL == "" || len(item.URL) > maxURLLength {
+			return nil, NewError("invalid_request", "related url is required and must be at most 2048 characters", false)
+		}
+		parsed, err := url.Parse(item.URL)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+			return nil, NewError("invalid_request", "related url must be an absolute http or https URL", false)
+		}
+		if primaryURL != "" && item.URL == primaryURL {
+			return nil, NewError("invalid_request", "related article must not duplicate the primary article", false)
+		}
+		if _, duplicate := seenURLs[item.URL]; duplicate {
+			return nil, NewError("invalid_request", "related url values must be unique", false)
+		}
+		seenURLs[item.URL] = struct{}{}
+		if utf8.RuneCountInString(item.Source) > maxRelatedSource || strings.ContainsAny(item.Source, "\r\n") {
+			return nil, NewError("invalid_request", "related source must be at most 120 characters without newlines", false)
+		}
+		if item.Note == "" || utf8.RuneCountInString(item.Note) > maxRelatedNote || strings.ContainsAny(item.Note, "\r\n") {
+			return nil, NewError("invalid_request", "related note must be 1-120 characters without newlines", false)
+		}
+		related = append(related, item)
+	}
+	return related, nil
 }

@@ -48,14 +48,25 @@ Produced by `llm-service` from articles and prompt `rank_articles`:
 - score, short rationale, and category per entry (structured output)
 - final selection caps `security` articles at `MAX_SECURITY_ARTICLES`
 
+### Story Clusters
+
+Produced by `llm-service` from top-ranked articles and prompt
+`cluster_stories`:
+
+- one cluster per underlying story, with a neutral topic label
+- exactly one primary article per cluster
+- supporting articles only when they add distinct information, with a short
+  `distinct_value` note
+- duplicate articles grouped for exclusion from final selection
+
 ### Summaries
 
 Produced by `llm-service` from enriched ranked articles and prompt
 `summarize_articles`:
 
 - summary per `article_id`
-- optional `discussion_summary` when Hacker News comment excerpts were
-  enriched for the article
+- optional `discussion_summary` only when discussion excerpts contain a real
+  disagreement, counterargument, or meaningful technical observation
 - category label per article (`ai`, `security`, `open-source`,
   `engineering`, `science`, `policy`, `other`)
 - a 2–3 sentence personal `editorial_intro` with an editorial perspective for
@@ -70,6 +81,9 @@ Produced by `newsletter-service`:
 - rendered HTML
 - deterministic for the same input
 - untrusted/LLM content escaped or sanitized
+- grouped stories render supporting links inside the primary card under
+  "More on this story", capped by `MAX_GROUPED_STORIES`
+- discussion callout is omitted when no substantive discussion summary exists
 
 ## Workflow state
 
@@ -79,6 +93,7 @@ Node-RED persists state through `workflow-service` under these top-level keys:
 {
   "articles": [],
   "ranked_articles": [],
+  "story_clusters": [],
   "summaries": [],
   "editorial_intro": "",
   "email_subject": "",

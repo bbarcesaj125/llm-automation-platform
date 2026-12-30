@@ -244,7 +244,7 @@
     "y": 180,
     "wires": [
       [
-        "3000000000000020"
+        "3000000000000022"
       ],
       [
         "3000000000000019"
@@ -328,7 +328,7 @@
     "type": "function",
     "z": "1000000000000001",
     "name": "Prepare Build Newsletter",
-    "func": "const summaryById = new Map((msg.workflow.summaries || []).map((s) => [s.article_id, s]));\nconst sections = (msg.workflow.selectedArticles || []).map((a) => {\n    const summary = summaryById.get(a.id);\n    if (!summary) {\n        return null;\n    }\n    return {\n        article_id: a.id,\n        title: a.title,\n        url: a.url,\n        published_at: a.published_at,\n        discussion_url: a.discussion_url || \"\",\n        category: summary.category || \"other\",\n        summary: summary.summary,\n        discussion_summary: summary.discussion_summary || \"\"\n    };\n}).filter(Boolean);\nif (sections.length === 0) {\n    node.error(\"No summaries available to build newsletter\");\n    return null;\n}\nmsg.workflow.currentStep = \"build-newsletter\";\nmsg.method = \"POST\";\nmsg.url = env.get(\"NEWSLETTER_SERVICE_URL\") + \"/v1/build-newsletter\";\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"X-Run-ID\": msg.workflow.runId,\n    \"X-Step-ID\": \"build-newsletter\"\n};\nmsg.payload = {\n    title: msg.workflow.title,\n    intro: msg.workflow.editorialIntro || \"\",\n    preheader: msg.workflow.preheader || \"\",\n    sections\n};\nreturn msg;",
+    "func": "const summaryById = new Map((msg.workflow.summaries || []).map((s) => [s.article_id, s]));\nconst stories = msg.workflow.selectedStories || (msg.workflow.selectedArticles || []).map((article) => ({ primary: article, supporting: [] }));\nconst sections = stories.map((story) => {\n    const a = story.primary;\n    const summary = summaryById.get(a.id);\n    if (!summary) {\n        return null;\n    }\n    const related = (story.supporting || []).map((item) => ({\n        article_id: item.id,\n        title: item.title,\n        url: item.url,\n        source: item.source || \"\",\n        note: item.note || \"\"\n    })).filter((item) => item.url && item.note);\n    return {\n        article_id: a.id,\n        title: a.title,\n        url: a.url,\n        published_at: a.published_at,\n        discussion_url: a.discussion_url || \"\",\n        category: summary.category || \"other\",\n        summary: summary.summary,\n        discussion_summary: summary.discussion_summary || \"\",\n        related\n    };\n}).filter(Boolean);\nif (sections.length === 0) {\n    node.error(\"No summaries available to build newsletter\");\n    return null;\n}\nmsg.workflow.currentStep = \"build-newsletter\";\nmsg.method = \"POST\";\nmsg.url = env.get(\"NEWSLETTER_SERVICE_URL\") + \"/v1/build-newsletter\";\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"X-Run-ID\": msg.workflow.runId,\n    \"X-Step-ID\": \"build-newsletter\"\n};\nmsg.payload = {\n    title: msg.workflow.title,\n    intro: msg.workflow.editorialIntro || \"\",\n    preheader: msg.workflow.preheader || \"\",\n    sections\n};\nreturn msg;",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
@@ -733,7 +733,7 @@
     "type": "function",
     "z": "1000000000000001",
     "name": "Prepare Enrich",
-    "func": "const limit = Math.max(1, Number(env.get(\"MAX_ARTICLES\") || 10));\nconst rawMaxSecurity = env.get(\"MAX_SECURITY_ARTICLES\");\nconst parsedMaxSecurity = Number(rawMaxSecurity === undefined || rawMaxSecurity === \"\" ? 1 : rawMaxSecurity);\nconst maxSecurity = Number.isFinite(parsedMaxSecurity) ? Math.max(0, Math.floor(parsedMaxSecurity)) : 1;\nconst rankings = [...(msg.workflow.rankedArticles || [])].sort((a, b) => Number(b.score || 0) - Number(a.score || 0));\nconst byId = new Map((msg.workflow.articles || []).map((a) => [a.id, a]));\nconst selected = [];\nlet securityCount = 0;\nfor (const ranking of rankings) {\n    if (selected.length >= limit) break;\n    const category = String(ranking.category || \"\").toLowerCase();\n    if (category === \"security\" && securityCount >= maxSecurity) continue;\n    const article = byId.get(ranking.article_id);\n    if (!article) continue;\n    selected.push(article);\n    if (category === \"security\") securityCount += 1;\n}\nif (selected.length === 0) {\n    node.error(\"No ranked articles available to enrich\");\n    return null;\n}\nmsg.workflow.selectedArticles = selected;\nmsg.workflow.currentStep = \"enrich-articles\";\nmsg.method = \"POST\";\nmsg.url = env.get(\"FETCH_SERVICE_URL\") + \"/v1/enrich-articles\";\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"X-Run-ID\": msg.workflow.runId,\n    \"X-Step-ID\": \"enrich-articles\"\n};\nmsg.payload = {\n    articles: selected.map((a) => ({\n        id: a.id,\n        title: a.title,\n        url: a.url,\n        source: a.source,\n        discussion_url: a.discussion_url,\n        published_at: a.published_at,\n        content: a.content,\n        points: a.points,\n        comments: a.comments,\n        tags: a.tags\n    }))\n};\nreturn msg;",
+    "func": "const limit = Math.max(1, Number(env.get(\"MAX_ARTICLES\") || 10));\nfunction envInt(name, fallback) {\n    const raw = env.get(name);\n    if (raw === undefined || raw === null || raw === \"\") return fallback;\n    const parsed = Number(raw);\n    return Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : fallback;\n}\nconst maxSecurity = envInt(\"MAX_SECURITY_ARTICLES\", 1);\nconst maxRelated = envInt(\"MAX_RELATED_PER_STORY\", 2);\nconst maxGrouped = envInt(\"MAX_GROUPED_STORIES\", 3);\nconst articlesById = new Map((msg.workflow.articles || []).map((a) => [a.id, a]));\nconst rankingById = new Map((msg.workflow.rankedArticles || []).map((r) => [r.article_id, r]));\nconst clusters = [];\n(msg.workflow.storyClusters || []).forEach((cluster, clusterIndex) => {\n    const members = Array.isArray(cluster.articles) ? cluster.articles : [];\n    let primaryAssignment = null;\n    for (const member of members) {\n        if (String(member.role || \"\").toLowerCase() === \"primary\") {\n            primaryAssignment = member;\n            break;\n        }\n    }\n    if (!primaryAssignment) return;\n    const primary = articlesById.get(primaryAssignment.article_id);\n    if (!primary) return;\n    const primaryRanking = rankingById.get(primary.id) || {};\n    let clusterScore = Number(primaryRanking.score || 0);\n    for (const member of members) {\n        const ranking = rankingById.get(member.article_id);\n        if (ranking) clusterScore = Math.max(clusterScore, Number(ranking.score || 0));\n    }\n    const supporting = [];\n    if (maxRelated > 0) {\n        for (const member of members) {\n            if (supporting.length >= maxRelated) break;\n            if (String(member.role || \"\").toLowerCase() !== \"supporting\") continue;\n            const article = articlesById.get(member.article_id);\n            const note = String(member.distinct_value || \"\").trim();\n            if (!article || !note || !article.url) continue;\n            if (article.id === primary.id) continue;\n            if (supporting.some((item) => item.id === article.id || item.url === article.url)) continue;\n            supporting.push({\n                id: article.id,\n                title: article.title,\n                url: article.url,\n                source: article.source || \"\",\n                note\n            });\n        }\n    }\n    clusters.push({\n        primary,\n        supporting,\n        score: clusterScore,\n        primaryScore: Number(primaryRanking.score || 0),\n        category: String(primaryRanking.category || \"\").toLowerCase(),\n        order: clusterIndex\n    });\n});\nclusters.sort((a, b) => b.score - a.score || b.primaryScore - a.primaryScore || a.order - b.order);\nconst selectedStories = [];\nlet securityCount = 0;\nlet groupedCount = 0;\nfor (const cluster of clusters) {\n    if (selectedStories.length >= limit) break;\n    if (cluster.category === \"security\" && securityCount >= maxSecurity) continue;\n    const includeRelated = cluster.supporting.length > 0 && groupedCount < maxGrouped;\n    const supporting = includeRelated ? cluster.supporting : [];\n    if (supporting.length > 0) groupedCount += 1;\n    selectedStories.push({\n        primary: cluster.primary,\n        supporting\n    });\n    if (cluster.category === \"security\") securityCount += 1;\n}\nif (selectedStories.length === 0) {\n    node.error(\"No ranked stories available to enrich\");\n    return null;\n}\nmsg.workflow.selectedStories = selectedStories;\nmsg.workflow.selectedArticles = selectedStories.map((story) => story.primary);\nmsg.workflow.currentStep = \"enrich-articles\";\nmsg.method = \"POST\";\nmsg.url = env.get(\"FETCH_SERVICE_URL\") + \"/v1/enrich-articles\";\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"X-Run-ID\": msg.workflow.runId,\n    \"X-Step-ID\": \"enrich-articles\"\n};\nmsg.payload = {\n    articles: msg.workflow.selectedArticles.map((a) => ({\n        id: a.id,\n        title: a.title,\n        url: a.url,\n        source: a.source,\n        discussion_url: a.discussion_url,\n        published_at: a.published_at,\n        content: a.content,\n        points: a.points,\n        comments: a.comments,\n        tags: a.tags\n    }))\n};\nreturn msg;",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
@@ -758,6 +758,78 @@
     "wires": [
       [
         "300000000000000e"
+      ],
+      [
+        "3000000000000019"
+      ]
+    ]
+  },
+  {
+    "id": "3000000000000022",
+    "type": "function",
+    "z": "1000000000000001",
+    "name": "Prepare Cluster Stories",
+    "func": "const limit = Math.max(1, Number(env.get(\"MAX_CLUSTER_CANDIDATES\") || 25));\nconst rankings = [...(msg.workflow.rankedArticles || [])]\n    .sort((a, b) => Number(b.score || 0) - Number(a.score || 0))\n    .slice(0, limit);\nconst byId = new Map((msg.workflow.articles || []).map((a) => [a.id, a]));\nconst articles = [];\nfor (const ranking of rankings) {\n    const article = byId.get(ranking.article_id);\n    if (!article) continue;\n    articles.push({\n        id: article.id,\n        title: article.title,\n        url: article.url,\n        source: article.source,\n        published_at: article.published_at,\n        content: article.content,\n        points: article.points,\n        comments: article.comments,\n        tags: article.tags,\n        rank_score: ranking.score,\n        rank_category: ranking.category,\n        rank_reason: ranking.reason\n    });\n}\nif (articles.length === 0) {\n    node.error(\"No ranked articles available to cluster\");\n    return null;\n}\nmsg.workflow.currentStep = \"cluster-stories\";\nmsg.method = \"POST\";\nmsg.url = env.get(\"LLM_SERVICE_URL\") + \"/v1/cluster-stories\";\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"X-Run-ID\": msg.workflow.runId,\n    \"X-Step-ID\": \"cluster-stories\"\n};\nmsg.payload = { articles };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 120,
+    "y": 130,
+    "wires": [
+      [
+        "3000000000000023"
+      ]
+    ]
+  },
+  {
+    "id": "3000000000000023",
+    "type": "subflow:2000000000000001",
+    "z": "1000000000000001",
+    "name": "Cluster Stories",
+    "x": 360,
+    "y": 130,
+    "wires": [
+      [
+        "3000000000000024"
+      ],
+      [
+        "3000000000000019"
+      ]
+    ]
+  },
+  {
+    "id": "3000000000000024",
+    "type": "function",
+    "z": "1000000000000001",
+    "name": "Prepare Persist Story Clusters",
+    "func": "if (!msg.payload || !Array.isArray(msg.payload.clusters)) {\n    node.error(\"Cluster response is missing clusters\");\n    return null;\n}\nmsg.workflow.storyClusters = msg.payload.clusters;\nmsg.workflow.currentStep = \"persist-story-clusters\";\nmsg.method = \"PATCH\";\nmsg.url = env.get(\"WORKFLOW_SERVICE_URL\") + \"/v1/runs/\" + encodeURIComponent(msg.workflow.runId) + \"/state\";\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"X-Run-ID\": msg.workflow.runId,\n    \"X-Step-ID\": \"persist-story-clusters\"\n};\nmsg.payload = { story_clusters: msg.workflow.storyClusters };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 640,
+    "y": 130,
+    "wires": [
+      [
+        "3000000000000025"
+      ]
+    ]
+  },
+  {
+    "id": "3000000000000025",
+    "type": "subflow:2000000000000001",
+    "z": "1000000000000001",
+    "name": "Persist Story Clusters",
+    "x": 920,
+    "y": 130,
+    "wires": [
+      [
+        "3000000000000020"
       ],
       [
         "3000000000000019"

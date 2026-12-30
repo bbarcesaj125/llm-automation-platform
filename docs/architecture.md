@@ -182,6 +182,7 @@ Initial workflow state may be stored as JSONB in `workflow-service`:
 {
   "articles": [],
   "ranked_articles": [],
+  "story_clusters": [],
   "summaries": [],
   "newsletter": {
     "html": ""

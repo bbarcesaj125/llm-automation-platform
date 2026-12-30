@@ -103,6 +103,88 @@ func TestRankArticlesUsesPromptAliasesAndMapsBack(t *testing.T) {
 	}
 }
 
+func TestClusterStoriesSuccess(t *testing.T) {
+	articles := []domain.ClusterInputArticle{
+		{Article: domain.Article{ID: "a1", Title: "Original", URL: "https://example.com/a1"}, RankScore: 80, RankCategory: "ai"},
+		{Article: domain.Article{ID: "a2", Title: "Benchmark", URL: "https://example.com/a2"}, RankScore: 70, RankCategory: "ai"},
+		{Article: domain.Article{ID: "a3", Title: "Brief", URL: "https://example.com/a3"}, RankScore: 60, RankCategory: "ai"},
+	}
+	provider := &fakeProvider{response: GenerateResponse{
+		Content:  `{"clusters":[{"topic":"Model release","articles":[{"article_id":"a1","role":"primary"},{"article_id":"a2","role":"supporting","distinct_value":"Adds independent benchmark data"},{"article_id":"a3","role":"duplicate"}]}]}`,
+		Provider: "openrouter",
+		Model:    "test-model",
+	}}
+	loader := &fakePromptLoader{prompt: "cluster system prompt"}
+	svc := New(provider, loader)
+
+	result, metadata, err := svc.ClusterStories(context.Background(), articles, "")
+	if err != nil {
+		t.Fatalf("ClusterStories returned error: %v", err)
+	}
+	if loader.capability != "cluster_stories" || loader.version != "v1" {
+		t.Fatalf("prompt loader called with %q/%q", loader.capability, loader.version)
+	}
+	if !strings.Contains(provider.request.UserPrompt, `"id":"a1"`) || !strings.Contains(provider.request.UserPrompt, `"rank_score":80`) {
+		t.Fatalf("unexpected user prompt: %s", provider.request.UserPrompt)
+	}
+	if len(result.Clusters) != 1 || result.Clusters[0].Topic != "Model release" || len(result.Clusters[0].Articles) != 3 {
+		t.Fatalf("unexpected clusters: %+v", result.Clusters)
+	}
+	if result.Clusters[0].Articles[0].Role != "primary" || result.Clusters[0].Articles[1].DistinctValue != "Adds independent benchmark data" {
+		t.Fatalf("unexpected assignments: %+v", result.Clusters[0].Articles)
+	}
+	if metadata.PromptVersion != "v1" || metadata.Provider != "openrouter" || metadata.Model != "test-model" {
+		t.Fatalf("unexpected metadata: %+v", metadata)
+	}
+}
+
+func TestClusterStoriesInvalidOutput(t *testing.T) {
+	articles := []domain.ClusterInputArticle{
+		{Article: domain.Article{ID: "a1", Title: "First"}},
+		{Article: domain.Article{ID: "a2", Title: "Second"}},
+	}
+	tests := []struct {
+		name    string
+		content string
+	}{
+		{name: "malformed json", content: "not json"},
+		{name: "empty clusters", content: `{"clusters":[]}`},
+		{name: "missing article", content: `{"clusters":[{"topic":"T","articles":[{"article_id":"a1","role":"primary"}]}]}`},
+		{name: "unknown article", content: `{"clusters":[{"topic":"T","articles":[{"article_id":"a1","role":"primary"},{"article_id":"a2","role":"duplicate"},{"article_id":"a3","role":"duplicate"}]}]}`},
+		{name: "duplicate article", content: `{"clusters":[{"topic":"T","articles":[{"article_id":"a1","role":"primary"},{"article_id":"a1","role":"duplicate"}]},{"topic":"U","articles":[{"article_id":"a2","role":"primary"}]}]}`},
+		{name: "missing primary", content: `{"clusters":[{"topic":"T","articles":[{"article_id":"a1","role":"duplicate"},{"article_id":"a2","role":"supporting","distinct_value":"Adds data"}]}]}`},
+		{name: "multiple primary", content: `{"clusters":[{"topic":"T","articles":[{"article_id":"a1","role":"primary"},{"article_id":"a2","role":"primary"}]}]}`},
+		{name: "invalid role", content: `{"clusters":[{"topic":"T","articles":[{"article_id":"a1","role":"lead"},{"article_id":"a2","role":"duplicate"}]}]}`},
+		{name: "supporting missing value", content: `{"clusters":[{"topic":"T","articles":[{"article_id":"a1","role":"primary"},{"article_id":"a2","role":"supporting"}]}]}`},
+		{name: "empty topic", content: `{"clusters":[{"topic":" ","articles":[{"article_id":"a1","role":"primary"},{"article_id":"a2","role":"duplicate"}]}]}`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			provider := &fakeProvider{response: GenerateResponse{Content: test.content, Provider: "openrouter", Model: "test-model"}}
+			svc := New(provider, &fakePromptLoader{prompt: "prompt"})
+			_, _, err := svc.ClusterStories(context.Background(), articles, "v1")
+			var appErr *Error
+			if !errors.As(err, &appErr) || appErr.Code != "llm_invalid_output" || !appErr.Retryable {
+				t.Fatalf("error = %#v, want retryable llm_invalid_output", err)
+			}
+		})
+	}
+}
+
+func TestClusterStoriesInputValidation(t *testing.T) {
+	svc := New(&fakeProvider{}, &fakePromptLoader{prompt: "prompt"})
+	if _, _, err := svc.ClusterStories(context.Background(), nil, "v1"); !hasCode(err, "invalid_request") {
+		t.Fatalf("empty articles error = %v", err)
+	}
+	duplicate := []domain.ClusterInputArticle{{Article: domain.Article{ID: "a1"}}, {Article: domain.Article{ID: "a1"}}}
+	if _, _, err := svc.ClusterStories(context.Background(), duplicate, "v1"); !hasCode(err, "invalid_request") {
+		t.Fatalf("duplicate articles error = %v", err)
+	}
+	if _, _, err := svc.ClusterStories(context.Background(), []domain.ClusterInputArticle{{Article: domain.Article{ID: "a1"}}}, "bad"); !hasCode(err, "invalid_request") {
+		t.Fatalf("bad version error = %v", err)
+	}
+}
+
 func TestRankArticlesInvalidOutput(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -159,7 +241,7 @@ func TestSummarizeArticlesDiscussionSummary(t *testing.T) {
 		{ID: "a1", Title: "First", DiscussionExcerpt: "Commenters debated the performance trade-offs."},
 	}
 	provider := &fakeProvider{response: GenerateResponse{
-		Content:  `{"editorial_intro":"This week was dominated by performance debates.","email_subject":"Performance debates & AI policy","preheader":"A weekly look at performance and policy.","summaries":[{"article_id":"a1","summary":"Alpha summary","discussion_summary":"Commenters debated performance trade-offs.","category":"ai"}]}`,
+		Content:  `{"editorial_intro":"This week was dominated by performance debates.","email_subject":"Performance debates & AI policy","preheader":"A weekly look at performance and policy.","summaries":[{"article_id":"a1","summary":"Alpha summary","discussion_summary":"Commenters argued the benchmark omits cold-start costs, while others said that workload is unrealistic.","category":"ai"}]}`,
 		Provider: "openrouter",
 		Model:    "test-model",
 	}}
@@ -170,8 +252,8 @@ func TestSummarizeArticlesDiscussionSummary(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SummarizeArticles returned error: %v", err)
 	}
-	if loader.version != "v9" || metadata.PromptVersion != "v9" {
-		t.Fatalf("prompt version = %q / %q, want v9", loader.version, metadata.PromptVersion)
+	if loader.version != "v10" || metadata.PromptVersion != "v10" {
+		t.Fatalf("prompt version = %q / %q, want v10", loader.version, metadata.PromptVersion)
 	}
 	if result.EditorialIntro != "This week was dominated by performance debates." || result.Summaries[0].Category != "ai" {
 		t.Fatalf("unexpected result: %+v", result)
@@ -179,13 +261,22 @@ func TestSummarizeArticlesDiscussionSummary(t *testing.T) {
 	if result.EmailSubject != "Performance debates & AI policy" || result.Preheader != "A weekly look at performance and policy." {
 		t.Fatalf("unexpected email metadata: %+v", result)
 	}
-	if result.Summaries[0].DiscussionSummary != "Commenters debated performance trade-offs." {
+	if result.Summaries[0].DiscussionSummary != "Commenters argued the benchmark omits cold-start costs, while others said that workload is unrealistic." {
 		t.Fatalf("discussion summary = %q", result.Summaries[0].DiscussionSummary)
 	}
 
 	provider.response.Content = `{"editorial_intro":"Intro.","email_subject":"Hook","preheader":"Preview text","summaries":[{"article_id":"a1","summary":"Alpha summary","category":"ai"}]}`
+	noDiscussion, _, err := svc.SummarizeArticles(context.Background(), articles, "")
+	if err != nil {
+		t.Fatalf("empty discussion summary should be allowed: %v", err)
+	}
+	if noDiscussion.Summaries[0].DiscussionSummary != "" {
+		t.Fatalf("discussion summary = %q, want empty", noDiscussion.Summaries[0].DiscussionSummary)
+	}
+
+	provider.response.Content = `{"editorial_intro":"Intro.","email_subject":"Hook","preheader":"Preview text","summaries":[{"article_id":"a1","summary":"Alpha summary","discussion_summary":"Commenters discussed whether the release is good or bad.","category":"ai"}]}`
 	if _, _, err := svc.SummarizeArticles(context.Background(), articles, ""); !hasCode(err, "llm_invalid_output") {
-		t.Fatalf("missing discussion summary error = %v", err)
+		t.Fatalf("generic discussion summary error = %v", err)
 	}
 
 	provider.response.Content = `{"editorial_intro":"Intro.","email_subject":"Hook","preheader":"Preview text","summaries":[{"article_id":"a1","summary":"The linked page itself contains mostly site boilerplate.","discussion_summary":"Discussion.","category":"ai"}]}`

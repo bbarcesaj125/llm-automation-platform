@@ -11,15 +11,17 @@ import (
 )
 
 type fakeFetcher struct {
-	articlesByURL    map[string][]domain.Article
-	hnArticles       []domain.Article
-	lobsters         []domain.Article
-	pageTextByURL    map[string]string
-	hnDiscussionByID map[string]string
-	err              error
-	calls            []string
-	pageCalls        []string
-	discussionCalls  []string
+	articlesByURL        map[string][]domain.Article
+	hnArticles           []domain.Article
+	lobsters             []domain.Article
+	pageTextByURL        map[string]string
+	hnDiscussionByID     map[string]string
+	lobstersDiscussionBy map[string]string
+	err                  error
+	calls                []string
+	pageCalls            []string
+	discussionCalls      []string
+	lobstersCalls        []string
 }
 
 func (f *fakeFetcher) FetchRSS(_ context.Context, feedURL string) ([]domain.Article, error) {
@@ -64,6 +66,14 @@ func (f *fakeFetcher) FetchHNDiscussion(_ context.Context, itemID string) (strin
 		return "", f.err
 	}
 	return f.hnDiscussionByID[itemID], nil
+}
+
+func (f *fakeFetcher) FetchLobstersDiscussion(_ context.Context, storyID string) (string, error) {
+	f.lobstersCalls = append(f.lobstersCalls, storyID)
+	if f.err != nil {
+		return "", f.err
+	}
+	return f.lobstersDiscussionBy[storyID], nil
 }
 
 func TestFetchValidatesSourcesAndDeduplicates(t *testing.T) {
@@ -156,6 +166,9 @@ func TestEnrichArticlesBestEffort(t *testing.T) {
 		hnDiscussionByID: map[string]string{
 			"123": "Comment one\n\nComment two",
 		},
+		lobstersDiscussionBy: map[string]string{
+			"abc": "Lobsters argument one\n\nLobsters counterpoint",
+		},
 	}
 	svc := New(fetcher)
 	articles := []domain.Article{
@@ -163,6 +176,8 @@ func TestEnrichArticlesBestEffort(t *testing.T) {
 		{ID: "a2", URL: "https://example.com/rich", Content: strings.Repeat("rich content ", 60)},
 		{ID: "a3", URL: "https://example.com/hn", DiscussionURL: "https://news.ycombinator.com/item?id=123", Comments: 25, Content: strings.Repeat("rich content ", 60)},
 		{ID: "a4", URL: "https://example.com/low", DiscussionURL: "https://news.ycombinator.com/item?id=456", Comments: 2, Content: strings.Repeat("rich content ", 60)},
+		{ID: "a5", URL: "https://example.com/lob", DiscussionURL: "https://lobste.rs/s/abc/story_title", Comments: 20, Content: strings.Repeat("rich content ", 60)},
+		{ID: "a6", URL: "https://example.com/lob-low", DiscussionURL: "https://lobste.rs/s/def/story_title", Comments: 2, Content: strings.Repeat("rich content ", 60)},
 	}
 	enriched, err := svc.Enrich(context.Background(), articles)
 	if err != nil {
@@ -182,6 +197,15 @@ func TestEnrichArticlesBestEffort(t *testing.T) {
 	}
 	if len(fetcher.discussionCalls) != 1 || fetcher.discussionCalls[0] != "123" {
 		t.Fatalf("discussion calls = %v", fetcher.discussionCalls)
+	}
+	if enriched[4].DiscussionExcerpt != "Lobsters argument one\n\nLobsters counterpoint" {
+		t.Fatalf("lobsters discussion excerpt = %q", enriched[4].DiscussionExcerpt)
+	}
+	if enriched[5].DiscussionExcerpt != "" {
+		t.Fatalf("low-comment lobsters discussion should be skipped: %q", enriched[5].DiscussionExcerpt)
+	}
+	if len(fetcher.lobstersCalls) != 1 || fetcher.lobstersCalls[0] != "abc" {
+		t.Fatalf("lobsters calls = %v", fetcher.lobstersCalls)
 	}
 }
 

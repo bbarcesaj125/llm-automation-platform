@@ -135,6 +135,35 @@ func TestRankArticlesRejectsInvalidPromptVersion(t *testing.T) {
 	}
 }
 
+func TestClusterStoriesSuccess(t *testing.T) {
+	provider := &stubProvider{response: service.GenerateResponse{
+		Content:  `{"clusters":[{"topic":"Model release","articles":[{"article_id":"a1","role":"primary"},{"article_id":"a2","role":"supporting","distinct_value":"Adds benchmark data"}]}]}`,
+		Provider: "openrouter",
+		Model:    "test-model",
+	}}
+	handler := newTestHandler(provider, &stubPromptLoader{prompt: "prompt"})
+
+	req := httptest.NewRequest(http.MethodPost, "/v1/cluster-stories", strings.NewReader(`{"articles":[{"id":"a1","title":"Original","content":"Text","rank_score":90,"rank_category":"ai","rank_reason":"Important"},{"id":"a2","title":"Bench","content":"Text","rank_score":80,"rank_category":"ai"}]}`))
+	req.Header.Set(httpserver.RunIDHeader, testRunID)
+	req.Header.Set(httpserver.StepIDHeader, "cluster-1")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.Bytes())
+	}
+	var body clusterStoriesResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if len(body.Clusters) != 1 || body.Clusters[0].Topic != "Model release" || len(body.Clusters[0].Articles) != 2 || body.Clusters[0].Articles[1].DistinctValue != "Adds benchmark data" {
+		t.Fatalf("unexpected response: %+v", body)
+	}
+	if body.Metadata.PromptVersion != "v1" {
+		t.Fatalf("prompt version = %q, want v1", body.Metadata.PromptVersion)
+	}
+}
+
 func TestSummarizeArticlesSuccess(t *testing.T) {
 	provider := &stubProvider{response: service.GenerateResponse{
 		Content:  `{"editorial_intro":"A brief introduction to the week.","email_subject":"Short engineering hook","preheader":"Preview of this week's engineering stories.","summaries":[{"article_id":"a1","summary":"Short summary","category":"engineering"}]}`,

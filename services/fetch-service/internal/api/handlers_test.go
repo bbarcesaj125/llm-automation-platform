@@ -52,6 +52,10 @@ func (s *stubFetcher) FetchHNDiscussion(context.Context, string) (string, error)
 	return "", nil
 }
 
+func (s *stubFetcher) FetchLobstersDiscussion(context.Context, string) (string, error) {
+	return "", nil
+}
+
 func newTestHandler(fetcher service.Fetcher) http.Handler {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	svc := service.New(fetcher)
@@ -88,9 +92,10 @@ func TestFetchSuccess(t *testing.T) {
 	fetcher := &stubFetcher{articles: []domain.Article{{
 		ID: "a1", Title: "First", URL: "https://example.com/a1", Source: "Example", PublishedAt: &published, Content: "Body",
 	}}}
+	fetcher.articles[0].SourcePriority = 3
 	handler := newTestHandler(fetcher)
 
-	req := httptest.NewRequest(http.MethodPost, "/v1/fetch", strings.NewReader(`{"sources":[{"type":"rss","url":"https://example.com/feed"}]}`))
+	req := httptest.NewRequest(http.MethodPost, "/v1/fetch", strings.NewReader(`{"sources":[{"type":"rss","url":"https://example.com/feed","priority":3}]}`))
 	req.Header.Set(httpserver.RunIDHeader, testRunID)
 	req.Header.Set(httpserver.StepIDHeader, "fetch-1")
 	rec := httptest.NewRecorder()
@@ -103,7 +108,7 @@ func TestFetchSuccess(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if len(body.Articles) != 1 || body.Articles[0].ID != "a1" || body.Articles[0].Title != "First" {
+	if len(body.Articles) != 1 || body.Articles[0].ID != "a1" || body.Articles[0].Title != "First" || body.Articles[0].SourcePriority != 3 {
 		t.Fatalf("unexpected response: %+v", body)
 	}
 }

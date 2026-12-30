@@ -142,22 +142,31 @@ Europe/Paris; Node-RED container uses `TZ=Europe/Paris`):
      - `MAX_CANDIDATE_ARTICLES=45`, `MAX_CANDIDATES_PER_SOURCE=8`
    - `POST llm-service /v1/rank-articles` (prompt v3)
 7. `Prepare Persist Ranking` -> state `ranked_articles` (includes category)
-8. `Prepare Enrich`
-   - sorts ranking by score, selects top `MAX_ARTICLES` (default 10)
-   - caps `security` articles at `MAX_SECURITY_ARTICLES` (default 1)
-   - `POST fetch-service /v1/enrich-articles`
-9. `Prepare Summarize`
-   - merges enriched page content / discussion excerpts into selected articles
-   - `POST llm-service /v1/summarize-articles` (prompt v9)
-10. `Prepare Persist Summaries`
+8. `Prepare Cluster Stories`
+   - takes top `MAX_CLUSTER_CANDIDATES` (default 25) ranked articles
+   - `POST llm-service /v1/cluster-stories` (prompt v1)
+   - persists state `story_clusters`
+9. `Prepare Enrich`
+   - builds clusters, orders by highest member score, selects up to
+     `MAX_ARTICLES` (default 10) primary story cards
+   - drops duplicate articles; keeps up to `MAX_RELATED_PER_STORY` supporting
+     links, with related blocks on at most `MAX_GROUPED_STORIES` cards
+   - caps primary `security` stories at `MAX_SECURITY_ARTICLES` (default 1)
+   - enriches only selected primary articles via
+     `POST fetch-service /v1/enrich-articles`
+10. `Prepare Summarize`
+    - merges enriched page content / discussion excerpts into selected primary
+      articles
+    - `POST llm-service /v1/summarize-articles` (prompt v10)
+11. `Prepare Persist Summaries`
     - stores state `summaries`, `editorial_intro`, `email_subject`, `preheader`
-11. `Prepare Build Newsletter`
-    - maps selected articles + summaries into sections
+12. `Prepare Build Newsletter`
+    - maps primary articles, summaries, and supporting links into sections
     - `POST newsletter-service /v1/build-newsletter`
-12. `Prepare Persist Newsletter` -> state `newsletter.html`
-13. `Prepare Send Newsletter` -> `POST newsletter-service /v1/send-newsletter`
-14. `Prepare Complete Run` -> `PATCH status COMPLETED`
-15. `Workflow Complete` debug node
+13. `Prepare Persist Newsletter` -> state `newsletter.html`
+14. `Prepare Send Newsletter` -> `POST newsletter-service /v1/send-newsletter`
+15. `Prepare Complete Run` -> `PATCH status COMPLETED`
+16. `Workflow Complete` debug node
 
 Failure path:
 
@@ -190,6 +199,7 @@ Capture Request -> HTTP Request -> Evaluate Response
 {
   "articles": [],
   "ranked_articles": [],
+  "story_clusters": [],
   "summaries": [],
   "editorial_intro": "",
   "email_subject": "",
@@ -360,8 +370,12 @@ Enrichment behavior (`POST /v1/enrich-articles`, max 20 articles):
   heuristic fallback. Stored content capped at 6000 runes.
 - Fetches HN discussion excerpts only when `discussion_url` is
   `https://news.ycombinator.com/item?id=...`, `comments >= 10`, and Algolia item
-  API returns comments. Cap ~15 comments / 4000 runes.
-  Lobsters discussions are not fetched yet.
+  API returns comments. Comments are collected breadth-first so top-level
+  viewpoints are represented; cap ~15 comments / 4000 runes.
+- Fetches Lobsters discussion excerpts when `discussion_url` points to
+  `https://lobste.rs/s/<id>/...`, `comments >= 10`, and the story JSON returns
+  comments; deleted/moderated comments are skipped, cap ~15 comments / 4000
+  runes.
 - All HTTP uses SSRF validation (http/https only, blocks loopback/private/
   link-local/CGNAT/multicast/userinfo), redirect checks, timeout, size cap.
 
@@ -387,13 +401,14 @@ Key files:
 - `internal/adapters/prompt_loader.go`: reads
   `prompts/<capability>/vN.md`, rejects paths/versions
 - `internal/api/handlers.go`: `/v1/rank-articles`,
-  `/v1/summarize-articles`
+  `/v1/summarize-articles`, `/v1/cluster-stories`
 - `api/openapi.yaml`
 
 Prompt defaults:
 
 - Ranking: `v3`
-- Summarization: `v9`
+- Summarization: `v10`
+- Story clustering: `v1`
 
 LLM call design:
 
@@ -402,14 +417,21 @@ LLM call design:
 - Ranking: all input articles must appear exactly once; score 0-100; reason
   1-200 chars; `category` is required in v3+ from the allowed enum. Content
   truncated to 700 chars, with points/comments/tags passed as signals.
-- Summarization: summary 1-300 chars; if `discussion_excerpt` exists,
-  `discussion_summary` is required (1-300 chars); `category` is required in
-  v4+ from the allowed enum; v4+ require non-empty `editorial_intro` (1-600
-  chars); v6+ require `email_subject` (1-50 chars) and `preheader` (1-120
-  chars). Content truncated to 1800 chars, discussion excerpt 1500 chars.
+- Story clustering: validates a complete partition of input articles, exactly
+  one `primary` per cluster, `supporting` with 1-120 char `distinct_value`,
+  `duplicate` roles, topic 1-80 chars, max 40 articles. Content truncated to
+  900 chars. Prompt v1.
+- Summarization: summary 1-300 chars; `discussion_summary` is optional
+  (≤300 chars when present) and may be empty when discussion lacks substantive
+  arguments; `category` is required in v4+ from the allowed enum; v4+ require
+  non-empty `editorial_intro` (1-600 chars); v6+ require `email_subject`
+  (1-50 chars) and `preheader` (1-120 chars). Content truncated to 1800 chars,
+  discussion excerpt 1500 chars.
 - Meta-commentary guard: responses mentioning phrases like `provided metadata`,
   `page itself contains`, `site boilerplate`, `no further details`, `could not
   extract` are rejected with retryable `llm_invalid_output` so Node-RED retries.
+  Generic discussion phrases such as `commenters discussed` or
+  `mixed opinions` are rejected similarly.
 - Provider returns `provider`/`model` metadata; handlers include metadata
   (`prompt_version`, `provider`, `model`) in responses. Never log API keys or
   full prompts.
@@ -421,7 +443,8 @@ Role: deterministic HTML rendering + SMTP email delivery.
 Key files:
 
 - `internal/domain/newsletter.go`: `Newsletter`, `Section` (including
-  category style fields, date, discussion metadata)
+  category style fields, date, discussion metadata, and optional grouped
+  `RelatedArticle` links)
 - `internal/service/service.go`: validation/normalization, category style map,
   recipient/header validation, `Renderer`/`Sender` interfaces
 - `internal/adapters/renderer.go`: embedded template execution with
@@ -438,7 +461,9 @@ Endpoints:
   absolute http/https URLs, category enum, max lengths), renders deterministic
   HTML. Categories map to subtle pill colors; first section gets featured card
   styling; date/discussion link render as small meta text; optional
-  discussion summary renders as a callout.
+  discussion summary renders as a callout; optional `related` links (max 2,
+  unique IDs/URLs, no primary duplicate, note required) render as compact
+  "More on this story" links inside the card.
 - `POST /v1/send-newsletter`: sends `to`, `subject`, `html` via SMTP. Required
   in workflow; SMTP auth/timeouts/send-uncertain errors are classified.
 
@@ -481,7 +506,8 @@ Config requirements:
   `NEWSLETTER_SERVICE_URL`).
 - Workflow configuration env vars: `SOURCES_JSON`, `FEED_URLS` (RSS fallback),
   `NEWSLETTER_TO`, `NEWSLETTER_TITLE`, `MAX_CANDIDATE_ARTICLES`,
-  `MAX_CANDIDATES_PER_SOURCE`, `MAX_ARTICLES`, `MAX_SECURITY_ARTICLES`,
+  `MAX_CANDIDATES_PER_SOURCE`, `MAX_ARTICLES`, `MAX_CLUSTER_CANDIDATES`,
+  `MAX_RELATED_PER_STORY`, `MAX_GROUPED_STORIES`, `MAX_SECURITY_ARTICLES`,
   `SERVICE_RETRY_ATTEMPTS`, `SERVICE_REQUEST_TIMEOUT_MS`.
 - Large business transformations belong in Go services, not function nodes.
   Function nodes only prepare HTTP requests/headers, map service responses into

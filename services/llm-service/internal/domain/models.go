@@ -40,3 +40,25 @@ type SummarizeResult struct {
 	Preheader      string
 	Summaries      []SummarizedArticle
 }
+
+type ClusterInputArticle struct {
+	Article
+	RankScore    int
+	RankCategory string
+	RankReason   string
+}
+
+type ClusterAssignment struct {
+	ArticleID     string
+	Role          string
+	DistinctValue string
+}
+
+type StoryCluster struct {
+	Topic    string
+	Articles []ClusterAssignment
+}
+
+type ClusterResult struct {
+	Clusters []StoryCluster
+}
